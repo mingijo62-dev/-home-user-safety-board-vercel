@@ -726,6 +726,15 @@ function below(label, blocks){
   const cands=blocks.filter(b=>b!==label && b.y>=label.y+label.h*0.5);
   cands.sort((a,b)=>a.y-b.y||a.x-b.x); return cands[0];
 }
+function findDate(text){
+  const re=/(20\d{2})\s*(?:년|[.\-\/_])\s*(\d{1,2})(?!\d)(?:\s*(?:월|[.\-\/_])\s*(\d{1,2})(?!\d))?/g; let m;
+  while((m=re.exec(String(text||"")))){
+    const y=+m[1], mo=+m[2]; if(y<2020||y>2039||mo<1||mo>12) continue;
+    const round=`${y}-${String(mo).padStart(2,"0")}`, d=+m[3];
+    return {round, date: d>=1&&d<=31? `${round}-${String(d).padStart(2,"0")}` : ""};
+  }
+  return null;
+}
 async function parsePptx(file){
   if(!window.JSZip) throw new Error("PPT 해석 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.");
   const zip=await JSZip.loadAsync(file);
@@ -736,7 +745,8 @@ async function parsePptx(file){
   const prels=relsMap(await read("ppt/_rels/presentation.xml.rels"),"ppt/");
   let slidePaths=descs(pres,"sldId").map(s=>prels[s.getAttributeNS(R_NS,"id")||s.getAttribute("r:id")]).filter(Boolean);
   if(!slidePaths.length) slidePaths=Object.keys(zip.files).filter(p=>/^ppt\/slides\/slide\d+\.xml$/.test(p)).sort((a,b)=>+a.match(/\d+/)[0]-+b.match(/\d+/)[0]);
-  let fileRound="", fileDate="", filePart="";
+  const fnd=findDate(file.name.replace(/\.pptx$/i,""));
+  let fileRound=fnd?.round||"", fileDate=fnd?.date||"", filePart=findPart(file.name)||"";
   const out=[];
   for(let si=0; si<slidePaths.length; si++){
     const sp=slidePaths[si]; const xml=await read(sp); if(!xml) continue;
@@ -744,13 +754,13 @@ async function parsePptx(file){
     const tree=descs(doc,"spTree")[0]; if(!tree) continue;
     const acc={blocks:[],pics:[]}; walkTree(tree,r=>r,acc);
     const blocks=acc.blocks; const all=blocks.map(b=>b.text).join("\n");
-    const dm=all.match(/(20\d{2})\s*[년.\-/]\s*(\d{1,2})\s*[월.\-/]\s*(?:(\d{1,2})\s*일?)?/);
+    const dm=findDate(all);
     const noB=blocks.find(b=>/자체\s*점검\s*[-–—_]?\s*\d+/.test(b.text));
     const lab=re=>blocks.find(b=>re.test(norm(b.text)));
     const issueL=lab(/^(현황및?문제점|현황및?문제|문제점|지적사항|현황)$/);
     const actL=lab(/^개선(결과|내용|대책|조치|사항)$/);
     if(!noB && !issueL){ // cover or other slide
-      if(dm && !fileRound){ fileRound=`${dm[1]}-${dm[2].padStart(2,"0")}`; if(dm[3]) fileDate=`${fileRound}-${dm[3].padStart(2,"0")}`; }
+      if(dm && !fileRound){ fileRound=dm.round; fileDate=dm.date; }
       if(!filePart) filePart=findPart(all);
       continue;
     }
@@ -759,7 +769,7 @@ async function parsePptx(file){
       const m=noB.text.match(/(자체\s*점검\s*[-–—_]?\s*\d+)\s*[\n:|.\-–]?\s*([\s\S]*)/);
       it.no=m[1].replace(/\s+/g,"").replace(/[–—_]/,"-").replace(/점검(\d)/,"점검-$1");
       it.title=(m[2]||"").trim() || (rightOf(noB,blocks)?.text||"").trim();
-    } else { it.no=""; it.warns.push("점검 번호를 찾지 못했습니다"); it.title=""; }
+    } else { it.no=""; it.autoNo=true; it.title=""; }
     const tgB=blocks.find(b=>/^대\s*상/.test(b.text.trim()));
     if(tgB){ const m=tgB.text.trim().match(/^대\s*상\s*[-–—:：]?\s*([\s\S]*)$/); it.target=(m&&m[1].trim()) || (rightOf(tgB,blocks)?.text||"").trim(); } else it.target="";
     it.issue= issueL? (rightOf(issueL,blocks)?.text||"").trim() : "";
@@ -767,7 +777,7 @@ async function parsePptx(file){
     if(!it.title) it.title = (it.issue.split("\n")[0]||"").replace(/^[○●\-•\s]+/,"").slice(0,60);
     const header=blocks.find(b=>/재해분석|방지대책|자체안전점검/.test(b.text));
     it.part = (header&&findPart(header.text)) || findPart(all) || "";
-    it.round = dm? `${dm[1]}-${dm[2].padStart(2,"0")}` : "";
+    it.round = dm? dm.round : "";
     // pictures
     const rels=relsMap(await read(sp.replace(/slides\/(slide\d+\.xml)$/,"slides/_rels/$1.rels")), sp.replace(/[^/]+$/,""));
     const bL=lab(/^개선전$/), aL=lab(/^개선후$/);
@@ -793,7 +803,7 @@ async function parsePptx(file){
     if(!it.issue) it.warns.push("현황 및 문제점을 찾지 못했습니다");
     out.push(it);
   }
-  for(const it of out){ if(!it.part) it.part=filePart; if(!it.round) it.round=fileRound; it.doneAt=fileDate; }
+  for(const it of out){ if(!it.part) it.part=filePart; it.round = fileRound || it.round; it.doneAt=fileDate; }
   return {items:out, round:fileRound, part:filePart, slides:slidePaths.length};
 }
 
@@ -815,6 +825,7 @@ async function loadImport(file){
   $("#impProg").textContent=`‘${file.name}’ 읽는 중…`;
   try{
     const r=await parsePptx(file);
+    $("#impProg").textContent="";
     imp={items:r.items.map(it=>({...it, on:true})), name:file.name};
     if(!imp.items.length){ $("#impProg").textContent=`슬라이드 ${r.slides}장에서 점검 양식을 찾지 못했습니다. 양식 슬라이드에 ‘자체점검-번호’와 ‘현황 및 문제점’ 칸이 있는지 확인해 주세요.`; return; }
     const ps=$("#impPart"); ps.replaceChildren(el("option",{value:"",text:"선택"}),...allParts().map(p=>el("option",{value:p,text:p}))); ps.value=r.part||state.filter.part||"";
@@ -830,7 +841,14 @@ async function loadImport(file){
   }catch(e){ $("#impProg").textContent="파일을 읽지 못했습니다: "+(e?.message||e); }
 }
 function dupOf(it){ return state.items.find(x=>x.part===it.part && x.round===it.round && norm(x.no)===norm(it.no) && it.no); }
+function autoNumber(){
+  const key=it=>it.part+"|"+it.round, next={};
+  for(const it of imp.items){ if(it.autoNo||!it.part) continue; const m=String(it.no||"").match(/(\d+)\s*$/); if(m){ const k=key(it); next[k]=Math.max(next[k]||0,+m[1]); } }
+  const base=it=>+nextNo(it.part,it.round).match(/(\d+)$/)[1]-1;
+  for(const it of imp.items){ if(!it.autoNo||it.result?.ok) continue; if(!it.part){ it.no=""; continue; } const k=key(it); next[k]=Math.max(next[k]??0, base(it))+1; it.no="자체점검-"+next[k]; }
+}
 function renderImport(){
+  autoNumber();
   const list=$("#impList"); list.replaceChildren();
   const parts=allParts();
   for(const it of imp.items){
@@ -840,7 +858,7 @@ function renderImport(){
     cb.addEventListener("change",()=>{ it.on=cb.checked; it.touched=true; renderImport(); });
     const pSel=el("select",{"aria-label":"파트"},el("option",{value:"",text:"파트 선택"}),...parts.map(p=>el("option",{value:p,text:p}))); pSel.value=it.part||"";
     pSel.addEventListener("change",()=>{ it.part=pSel.value; it.partTouched=true; renderImport(); });
-    const no=el("input",{type:"text",value:it.no||"","aria-label":"번호",placeholder:"자체점검-N"}); no.addEventListener("change",()=>{ it.no=no.value.trim(); renderImport(); });
+    const no=el("input",{type:"text",value:it.no||"","aria-label":"번호",placeholder:"자체점검-N"}); no.addEventListener("change",()=>{ it.no=no.value.trim(); it.autoNo=!it.no; renderImport(); });
     const ti=el("input",{type:"text",value:it.title||"","aria-label":"제목",placeholder:"제목"}); ti.addEventListener("input",()=>{ it.title=ti.value; });
     const st=el("select",{"aria-label":"상태"},...Object.entries(STATUS).map(([v,t])=>el("option",{value:v,text:t}))); st.value=it.status; st.addEventListener("change",()=>{ it.status=st.value; });
     const pics=el("div",{class:"pics"});
@@ -864,8 +882,11 @@ $("#impRound").addEventListener("change",e=>{ if(!imp) return; const v=e.target.
 $("#impForm").addEventListener("submit",async e=>{
   e.preventDefault(); if(!imp||!db) return;
   const sel=imp.items.filter(i=>i.on&&!i.result?.ok);
-  const bad=sel.find(i=>!i.part||!i.title||!/^\d{4}-\d{2}$/.test(i.round));
-  if(bad){ $("#impProg").textContent=`슬라이드 ${bad.slide}: 파트·제목·점검월(2026-11 형식)을 확인하세요.`; return; }
+  const okRound=v=>/^20\d{2}-(0[1-9]|1[0-2])$/.test(v), top=$("#impRound").value.trim();
+  for(const i of sel) if(!okRound(i.round)) i.round = okRound(top)? top : thisRound();
+  autoNumber();
+  const bad=sel.find(i=>!i.part||!i.title);
+  if(bad){ $("#impProg").textContent=`슬라이드 ${bad.slide}: 파트와 제목을 확인하세요.`; return; }
   const go=$("#impGo"); go.disabled=true; let ok=0;
   for(let i=0;i<sel.length;i++){
     const it=sel[i]; $("#impProg").textContent=`${i+1} / ${sel.length} 등록 중… (슬라이드 ${it.slide})`;
