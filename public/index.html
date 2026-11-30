@@ -179,6 +179,18 @@ dialog::backdrop{background:rgba(10,16,24,.55)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;box-shadow:var(--shadow);z-index:50}
 .settings textarea{width:100%;min-height:300px;font-family:var(--f-body);line-height:1.7}
 .ro .editonly{display:none!important}
+/* list selection */
+.selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.selbar .btn{padding:5px 11px;font-size:12.5px}
+.selbar label{display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer}
+.selbar input[type=checkbox]{width:17px;height:17px}
+#selCount{font-weight:700;color:var(--accent);font-family:var(--f-num)}
+.items.selmode .item{grid-template-columns:22px 118px 1fr auto}
+.items .item>input[type=checkbox]{width:18px;height:18px;margin:0;pointer-events:none}
+.item.picked{background:var(--accent-soft)}
+.item.picked:hover{background:var(--accent-soft)}
+@media (max-width:640px){.items.selmode .item{grid-template-columns:22px 1fr auto}.items.selmode .item>input{grid-row:1/3}.items.selmode .item .code{grid-column:2/-1}}
+
 /* bulk photos */
 #dlgBulk{width:min(1100px,calc(100vw - 24px))}
 .bulk-top{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
@@ -281,7 +293,17 @@ label.btn{cursor:pointer}
     </section>
 
     <section class="panel" aria-labelledby="hItems">
-      <div class="panel-h"><h2 id="hItems">시정요구 목록</h2><span class="hint" id="itemsHint"></span></div>
+      <div class="panel-h"><h2 id="hItems">시정요구 목록</h2><span class="hint" id="itemsHint"></span>
+        <div class="selbar editonly" id="selBar">
+          <button class="btn" type="button" id="selToggle">선택</button>
+          <span class="selbar" id="selTools" hidden>
+            <label><input type="checkbox" id="selAll">지금 목록 전체</label>
+            <span id="selCount">0건 선택</span>
+            <button class="btn danger" type="button" id="selDel" disabled>선택 삭제</button>
+            <span class="confirm" id="selConfirm" hidden><span id="selAsk"></span><button class="btn danger" type="button" id="selYes">삭제</button><button class="btn" type="button" id="selNo">취소</button></span>
+            <button class="btn" type="button" id="selDone">선택 끝내기</button>
+          </span>
+        </div></div>
       <ul class="items" id="itemList"></ul>
     </section>
   </div>
@@ -369,7 +391,7 @@ label.btn{cursor:pointer}
 (() => {
 const $ = s => document.querySelector(s);
 const STATUS = {open:"미조치", doing:"조치중", done:"완료"};
-const state = {items: [], parts: [], loaded:false, filter:{round:"", part:"", status:"", q:""}, editing:null, draft:null};
+const state = {items: [], parts: [], loaded:false, sel:new Set(), selMode:false, filter:{round:"", part:"", status:"", q:""}, editing:null, draft:null};
 let db=null, assets=null, user=null, downloads=null, myId=null, canWrite=true, canAdmin=false;
 
 const today = () => { const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
@@ -445,7 +467,13 @@ function render(){
     return rank(a)-rank(b) || (parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true});
   });
   $("#itemsHint").textContent=`${list.length}건 표시 · 기한초과 → 미조치 → 조치중 → 완료 순`;
-  const ul=$("#itemList"); ul.replaceChildren();
+  const ul=$("#itemList"); ul.replaceChildren(); ul.classList.toggle("selmode",!!state.selMode);
+  for(const id of [...state.sel]) if(!state.items.some(i=>i.id===id)) state.sel.delete(id);
+  state.visible=list;
+  $("#selTools").hidden=!state.selMode; $("#selToggle").hidden=!!state.selMode;
+  $("#selCount").textContent=`${state.sel.size}건 선택`;
+  { const n=list.filter(i=>state.sel.has(i.id)).length; $("#selAll").checked=!!list.length && n===list.length; $("#selAll").indeterminate=n>0 && n<list.length; }
+  $("#selDel").disabled=!state.sel.size || state.selBusy;
   if(!list.length){
     ul.append(el("li",{class:"empty"}, el("strong",{text: state.loaded? (state.items.length? "조건에 맞는 시정요구가 없습니다":"아직 등록된 시정요구가 없습니다") : "불러오는 중…"}), state.loaded && !state.items.length? document.createTextNode("각 파트에서 ‘＋ 시정요구 등록’으로 점검 양식을 입력하면 여기에 모입니다."):null));
   }
@@ -464,7 +492,15 @@ function render(){
       el("div",{class:"code"}, el("b",{text:it.part||"미지정"}), el("span",{text:it.no||"—"})),
       el("div",{class:"body"}, el("div",{class:"t",text:it.title||"(제목 없음)"}), meta),
       el("div",{class:"side"}, th, el("span",{class:"pill "+it.status,text:STATUS[it.status]||it.status})));
-    li.addEventListener("click",()=>openSheet(it)); li.addEventListener("keydown",e=>{ if(e.key==="Enter"){openSheet(it);} });
+    if(state.selMode){
+      const on=state.sel.has(it.id);
+      const cb=el("input",{type:"checkbox","aria-hidden":"true",tabindex:"-1"}); cb.checked=on;
+      li.prepend(cb); li.classList.toggle("picked",on); li.setAttribute("aria-pressed",String(on));
+      const tog=()=>{ if(state.sel.has(it.id)) state.sel.delete(it.id); else state.sel.add(it.id); render(); };
+      li.addEventListener("click",tog); li.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); tog(); } });
+    } else {
+      li.addEventListener("click",()=>openSheet(it)); li.addEventListener("keydown",e=>{ if(e.key==="Enter"){openSheet(it);} });
+    }
     ul.append(li);
   }
 }
@@ -1018,6 +1054,25 @@ $("#bulkForm").addEventListener("submit",async e=>{
   delete $("#bulkProg").dataset.busy;
   $("#bulkProg").textContent=`${ok}건 등록 완료`+(ok<todo.length? ` · ${todo.length-ok}건 실패 (다시 ‘등록’을 누르면 실패한 것만 재시도)`:"");
   if(ok){ toast(`사진 ${ok}장을 시정요구로 등록했습니다`); state.filter.part=part; state.filter.round=round; render(); }
+});
+
+/* ---------- 목록 선택 삭제 ---------- */
+function endSelect(){ state.selMode=false; state.sel.clear(); $("#selConfirm").hidden=true; $("#selDel").hidden=false; render(); }
+$("#selToggle").addEventListener("click",()=>{ state.selMode=true; render(); });
+$("#selDone").addEventListener("click",endSelect);
+$("#selAll").addEventListener("change",e=>{ for(const it of state.visible||[]){ if(e.target.checked) state.sel.add(it.id); else state.sel.delete(it.id); } render(); });
+$("#selDel").addEventListener("click",()=>{ if(!state.sel.size) return; $("#selAsk").textContent=`${state.sel.size}건을 삭제할까요? 되돌릴 수 없습니다.`; $("#selConfirm").hidden=false; $("#selDel").hidden=true; });
+$("#selNo").addEventListener("click",()=>{ $("#selConfirm").hidden=true; $("#selDel").hidden=false; });
+$("#selYes").addEventListener("click",async()=>{
+  const ids=[...state.sel]; let ok=0, fail=0; state.selBusy=true;
+  $("#selConfirm").hidden=true; $("#selDel").hidden=false; $("#selDel").disabled=true;
+  for(let i=0;i<ids.length;i++){
+    $("#selCount").textContent=`삭제 중… ${i+1}/${ids.length}`;
+    try{ await db.doc("items/"+ids[i]).delete(); state.sel.delete(ids[i]); ok++; }catch{ fail++; }
+  }
+  state.selBusy=false;
+  toast(fail? `${ok}건 삭제, ${fail}건 실패` : `${ok}건을 삭제했습니다`);
+  if(!fail) endSelect(); else render();
 });
 
 /* ---------- filters ---------- */
