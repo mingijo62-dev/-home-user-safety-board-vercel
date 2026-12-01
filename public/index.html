@@ -278,10 +278,7 @@ label.btn{cursor:pointer}
       <div class="field-inline"><label for="fPart">파트</label><select id="fPart"><option value="">전체 파트</option></select></div>
       <div class="field-inline"><label for="fSort">정렬</label><select id="fSort">
         <option value="">기본 (급한 순)</option>
-        <option value="reg-desc">등록일 최신순 ↓</option>
-        <option value="reg-asc">등록일 오래된순 ↑</option>
-        <option value="due-asc">조치기한 빠른순</option>
-        <option value="done-desc">완료일 최신순</option>
+        <option value="reg-desc">등록일 최신순</option>
       </select></div>
       <div class="seg" id="fStatus" role="group" aria-label="상태">
         <button type="button" data-v="" aria-pressed="true">전체</button>
@@ -290,7 +287,7 @@ label.btn{cursor:pointer}
         <button type="button" data-v="done" aria-pressed="false">완료</button>
         <button type="button" data-v="over" aria-pressed="false">기한초과</button>
       </div>
-      <button type="button" class="chip" id="fExt" aria-pressed="false">외부작업만</button>
+      <button type="button" class="chip" id="fExt" aria-pressed="false">외부작업</button>
       <div class="grow"><input type="search" id="fq" placeholder="제목·대상·내용·담당자 검색" aria-label="검색"></div>
     </div>
 
@@ -503,7 +500,7 @@ function render(){
     return rank(a)-rank(b) || (parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true});
   });
   $("#itemsHint").textContent=`${list.length}건 표시 · ${sortLabel()}`;
-  { const n=state.items.filter(i=>inScope(i,false,true) && i.external).length; $("#fExt").textContent=`외부작업만 (${n})`; $("#fExt").setAttribute("aria-pressed",String(!!state.filter.ext)); }
+  { const n=state.items.filter(i=>inScope(i,false,true) && i.external).length; $("#fExt").textContent="외부작업"; $("#fExt").title=`외부작업 ${n}건만 보기`; $("#fExt").setAttribute("aria-pressed",String(!!state.filter.ext)); }
   const ul=$("#itemList"); ul.replaceChildren(); ul.classList.toggle("selmode",!!state.selMode);
   for(const id of [...state.sel]) if(!state.items.some(i=>i.id===id)) state.sel.delete(id);
   state.visible=list;
