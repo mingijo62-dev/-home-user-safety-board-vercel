@@ -15,7 +15,7 @@
   --accent:#1059b8; --accent-ink:#ffffff; --accent-soft:#e3edfa;
   --open:#c4332b; --open-soft:#fbe6e4;
   --doing:#b76e00; --doing-soft:#fdf0d9;
-  --done:#1f7a4a; --done-soft:#dff2e7;
+  --done:#1f7a4a; --done-soft:#dff2e7; --ext:#6a3db8; --ext-soft:#efe8fb;
   --shadow:0 1px 2px rgba(20,32,46,.06),0 6px 24px rgba(20,32,46,.08);
   --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
   --f-num:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
@@ -24,13 +24,13 @@
   --bg:#0f151d; --surface:#17202b; --sunk:#111922; --line:#2a3644; --line-strong:#4b5b6e;
   --ink:#e6edf5; --ink-2:#a8b6c6; --ink-3:#7d8b9c;
   --accent:#5c9cf0; --accent-ink:#0b1420; --accent-soft:#1a2b42;
-  --open:#f07a70; --open-soft:#3a1f1e; --doing:#f0b155; --doing-soft:#3a2c14; --done:#5fc78f; --done-soft:#16321f;
+  --open:#f07a70; --open-soft:#3a1f1e; --doing:#f0b155; --doing-soft:#3a2c14; --done:#5fc78f; --done-soft:#16321f; --ext:#b99cf2; --ext-soft:#2c2342;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.35); color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0f151d; --surface:#17202b; --sunk:#111922; --line:#2a3644; --line-strong:#4b5b6e;
   --ink:#e6edf5; --ink-2:#a8b6c6; --ink-3:#7d8b9c;
   --accent:#5c9cf0; --accent-ink:#0b1420; --accent-soft:#1a2b42;
-  --open:#f07a70; --open-soft:#3a1f1e; --doing:#f0b155; --doing-soft:#3a2c14; --done:#5fc78f; --done-soft:#16321f;
+  --open:#f07a70; --open-soft:#3a1f1e; --doing:#f0b155; --doing-soft:#3a2c14; --done:#5fc78f; --done-soft:#16321f; --ext:#b99cf2; --ext-soft:#2c2342;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.35); color-scheme:dark}
 
 *{box-sizing:border-box}
@@ -117,7 +117,7 @@ td.n,th.n{text-align:right;font-family:var(--f-num);font-variant-numeric:tabular
 
 /* item log */
 .items{list-style:none;margin:0;padding:0}
-.item{display:grid;grid-template-columns:118px 1fr auto;gap:4px 16px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
+.item{display:grid;grid-template-columns:118px 1fr auto 92px;gap:4px 16px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
 .item:last-child{border-bottom:0}
 .item:hover{background:var(--sunk)}
 .item .code{font-family:var(--f-num);font-size:12.5px;color:var(--ink-2);display:grid;gap:2px}
@@ -179,13 +179,26 @@ dialog::backdrop{background:rgba(10,16,24,.55)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;box-shadow:var(--shadow);z-index:50}
 .settings textarea{width:100%;min-height:300px;font-family:var(--f-body);line-height:1.7}
 .ro .editonly{display:none!important}
+/* 외부작업 · 등록일 */
+.ext{display:inline-flex;align-items:center;gap:6px;justify-self:end;border:1px solid var(--line-strong);background:var(--surface);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:700;color:var(--ink-2);white-space:nowrap}
+.ext input{width:15px;height:15px;margin:0;pointer-events:none;accent-color:var(--ext)}
+.ext:hover{border-color:var(--ext)}
+.ext[aria-pressed=true]{background:var(--ext-soft);border-color:var(--ext);color:var(--ext)}
+.ext:disabled{cursor:default}
+.chip{border:1px solid var(--line-strong);background:var(--surface);border-radius:7px;padding:7px 12px;font-size:13px;font-weight:700;color:var(--ink-2);white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ext);border-color:var(--ext);color:var(--accent-ink)}
+.item .m .reg{color:var(--ink-3);font-family:var(--f-num);font-size:12px}
+.meta .chk-row{display:flex;align-items:center;gap:8px;height:36px;color:var(--ink);font-weight:600;font-size:13px}
+.meta .chk-row input{width:18px;height:18px;accent-color:var(--ext)}
+@media (max-width:640px){.item .ext{grid-column:1/-1;justify-self:start}.items.selmode .item .ext{grid-column:2/-1}}
+
 /* list selection */
 .selbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
 .selbar .btn{padding:5px 11px;font-size:12.5px}
 .selbar label{display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer}
 .selbar input[type=checkbox]{width:17px;height:17px}
 #selCount{font-weight:700;color:var(--accent);font-family:var(--f-num)}
-.items.selmode .item{grid-template-columns:22px 118px 1fr auto}
+.items.selmode .item{grid-template-columns:22px 118px 1fr auto 92px}
 .items .item>input[type=checkbox]{width:18px;height:18px;margin:0;pointer-events:none}
 .item.picked{background:var(--accent-soft)}
 .item.picked:hover{background:var(--accent-soft)}
@@ -245,7 +258,7 @@ label.btn{cursor:pointer}
       <div><h1>자체안전점검 시정조치 현황판</h1><p id="subtitle">파트별 시정요구사항 등록 · 조치 · 완료 모니터링</p></div>
     </div>
     <div class="actions">
-      <button class="btn" id="btnPpt" type="button" hidden title="지금 보고 있는 점검월·파트의 완료 건을 점검 양식 PPT로 받습니다">완료 건 PPT</button>
+      <button class="btn" id="btnPpt" type="button" hidden title="지금 목록에 보이는 건(점검월·파트·상태·외부작업·검색 조건 그대로)을 점검 양식 PPT로 받습니다">PPT 다운로드</button>
       <button class="btn" id="btnCsv" type="button" hidden>CSV 내보내기</button>
       <button class="btn" id="btnSettings" type="button" hidden>파트 설정</button>
       <button class="btn editonly" id="btnBulk" type="button">사진 일괄 등록</button>
@@ -270,6 +283,7 @@ label.btn{cursor:pointer}
         <button type="button" data-v="done" aria-pressed="false">완료</button>
         <button type="button" data-v="over" aria-pressed="false">기한초과</button>
       </div>
+      <button type="button" class="chip" id="fExt" aria-pressed="false">외부작업만</button>
       <div class="grow"><input type="search" id="fq" placeholder="제목·대상·내용·담당자 검색" aria-label="검색"></div>
     </div>
 
@@ -319,6 +333,7 @@ label.btn{cursor:pointer}
       <label>조치기한<input type="date" id="sDue"></label>
       <label>담당자<input type="text" id="sOwner" placeholder="이름"></label>
       <label>완료일<input type="date" id="sDoneAt"></label>
+      <label>작업 구분<span class="chk-row"><input type="checkbox" id="sExt"> 외부작업 (외부 업체 신청)</span></label>
     </div>
     <div class="form-grid">
       <div class="row title"><div class="lab">점검 번호</div><div class="val"><input type="text" id="sNo" aria-label="점검 번호" placeholder="자체점검-1"><input type="text" id="sTitle" aria-label="제목" placeholder="예: 밀폐공간 진입 표지판 오염 및 미부착 1개소"></div></div>
@@ -408,8 +423,10 @@ function allParts(){
   for(const it of state.items) if(it.part && !list.includes(it.part)) list.push(it.part);
   return list;
 }
-function inScope(it, ignorePart){
+const regDate=it=>{ const t=it.createdAt||it.updatedAt; if(!t) return ""; const d=new Date(t); if(isNaN(d)) return ""; return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+function inScope(it, ignorePart, ignoreExt){
   const f=state.filter;
+  if(!ignoreExt && f.ext && !it.external) return false;
   if(f.round && it.round!==f.round) return false;
   if(!ignorePart && f.part && it.part!==f.part) return false;
   if(f.q){ const q=f.q.toLowerCase(); const hay=[it.no,it.title,it.target,it.issue,it.action,it.owner,it.part].join(" ").toLowerCase(); if(!hay.includes(q)) return false; }
@@ -467,6 +484,7 @@ function render(){
     return rank(a)-rank(b) || (parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true});
   });
   $("#itemsHint").textContent=`${list.length}건 표시 · 기한초과 → 미조치 → 조치중 → 완료 순`;
+  { const n=state.items.filter(i=>inScope(i,false,true) && i.external).length; $("#fExt").textContent=`외부작업만 (${n})`; $("#fExt").setAttribute("aria-pressed",String(!!state.filter.ext)); }
   const ul=$("#itemList"); ul.replaceChildren(); ul.classList.toggle("selmode",!!state.selMode);
   for(const id of [...state.sel]) if(!state.items.some(i=>i.id===id)) state.sel.delete(id);
   state.visible=list;
@@ -483,7 +501,8 @@ function render(){
       it.target? el("span",{text:"대상 · "+it.target}):null,
       it.owner? el("span",{text:"담당 · "+it.owner}):null,
       it.due? el("span",{class: over?"over":"", text:"기한 · "+it.due+(over?" (초과)":"")}):null,
-      it.status==="done"&&it.doneAt? el("span",{text:"완료 · "+it.doneAt}):null);
+      it.status==="done"&&it.doneAt? el("span",{text:"완료 · "+it.doneAt}):null,
+      regDate(it)? el("span",{class:"reg",text:"등록 · "+regDate(it)}):null);
     const th=el("div",{class:"thumbs"});
     for(const [k,lab] of [["beforeId","전"],["afterId","후"]]){
       const s=el("span",{title:"개선 "+lab}); if(it[k]) s.style.backgroundImage=`url("${blobUrl(it[k])}")`; else s.textContent=lab; th.append(s);
@@ -492,6 +511,17 @@ function render(){
       el("div",{class:"code"}, el("b",{text:it.part||"미지정"}), el("span",{text:it.no||"—"})),
       el("div",{class:"body"}, el("div",{class:"t",text:it.title||"(제목 없음)"}), meta),
       el("div",{class:"side"}, th, el("span",{class:"pill "+it.status,text:STATUS[it.status]||it.status})));
+    { const ext=el("button",{type:"button",class:"ext","aria-pressed":String(!!it.external),title:"외부 업체에 작업을 신청해야 하는 건이면 체크"}, el("input",{type:"checkbox",tabindex:"-1","aria-hidden":"true"}), document.createTextNode("외부작업"));
+      ext.querySelector("input").checked=!!it.external; if(!canWrite) ext.disabled=true;
+      ext.addEventListener("keydown",e=>e.stopPropagation());
+      ext.addEventListener("click",async e=>{
+        e.stopPropagation(); if(!canWrite||!db) return;
+        const v=!it.external; ext.setAttribute("aria-pressed",String(v)); ext.querySelector("input").checked=v; ext.disabled=true;
+        try{ await db.doc("items/"+it.id).update({external:v, updatedAt:new Date().toISOString(), updatedBy:myId||null}); toast(v? "외부작업으로 표시했습니다" : "외부작업 표시를 해제했습니다"); }
+        catch(err){ toast("바꾸지 못했습니다: "+(err?.message||err?.code)); render(); }
+        finally{ ext.disabled=!canWrite; }
+      });
+      li.append(ext); }
     if(state.selMode){
       const on=state.sel.has(it.id);
       const cb=el("input",{type:"checkbox","aria-hidden":"true",tabindex:"-1"}); cb.checked=on;
@@ -519,13 +549,14 @@ function openSheet(it){
   state.draft=d;
   state.pasteTarget = !d.beforeId? "before" : (!d.afterId? "after" : null);
   partOptions($("#sPart"), d.part);
-  $("#sRound").value=d.round||""; $("#sStatus").value=d.status; $("#sDue").value=d.due||""; $("#sOwner").value=d.owner||""; $("#sDoneAt").value=d.doneAt||"";
+  $("#sRound").value=d.round||""; $("#sStatus").value=d.status; $("#sDue").value=d.due||""; $("#sOwner").value=d.owner||""; $("#sDoneAt").value=d.doneAt||""; $("#sExt").checked=!!d.external;
   $("#sNo").value=d.no||""; $("#sTitle").value=d.title||""; $("#sTarget").value=d.target||""; $("#sIssue").value=d.issue||""; $("#sAction").value=d.action||"";
   $("#dlgTitle").textContent = "■ 자체안전점검_재해분석 및 방지대책" + (d.part? ` (${d.part})`:"");
   $("#btnDel").hidden = !it; $("#delConfirm").hidden=true;
   for(const inp of dlg.querySelectorAll("input,select,textarea")) inp.disabled=!canWrite;
   renderSlot("before"); renderSlot("after");
   const who=$("#sWho"); who.textContent = it&&it.updatedAt? "최종 수정 "+new Date(it.updatedAt).toLocaleString("ko-KR",{dateStyle:"short",timeStyle:"short"}) : (canWrite? "" : "읽기 전용 권한입니다.");
+  if(it && regDate(it)) who.textContent="등록일 "+regDate(it)+(who.textContent? " · "+who.textContent : "");
   if(it && it.updatedBy && user){ user.profiles([it.updatedBy]).then(ps=>{ const n=ps?.[it.updatedBy]?.name; if(n && state.editing===it.id) who.textContent += " · "+n; }).catch(()=>{}); }
   if(!dlg.open) dlg.showModal();
 }
@@ -608,6 +639,7 @@ $("#sheet").addEventListener("submit",async e=>{
     due:$("#sDue").value||"", owner:$("#sOwner").value.trim(), doneAt:$("#sDoneAt").value||"",
     no:$("#sNo").value.trim(), title:$("#sTitle").value.trim(), target:$("#sTarget").value.trim(),
     issue:$("#sIssue").value.trim(), action:$("#sAction").value.trim(),
+    external:$("#sExt").checked,
     beforeId:d.beforeId||null, afterId:d.afterId||null,
     updatedAt:new Date().toISOString(), updatedBy:myId||null
   };
@@ -641,9 +673,9 @@ $("#setForm").addEventListener("submit",async e=>{
 /* ---------- CSV ---------- */
 $("#btnCsv").addEventListener("click",async()=>{
   const rows=state.items.filter(i=>inScope(i)).filter(statusMatch);
-  const head=["파트","점검월","번호","제목","대상","현황 및 문제점","개선 결과","상태","담당자","조치기한","완료일","기한초과","개선전 사진","개선후 사진"];
+  const head=["파트","점검월","번호","제목","대상","현황 및 문제점","개선 결과","상태","담당자","조치기한","완료일","기한초과","외부작업","등록일","개선전 사진","개선후 사진"];
   const q=v=>{ const s=String(v??""); return /[",\n]/.test(s)? '"'+s.replace(/"/g,'""')+'"' : s; };
-  const lines=[head.join(",")].concat(rows.map(i=>[i.part,i.round,i.no,i.title,i.target,i.issue,i.action,STATUS[i.status],i.owner,i.due,i.doneAt,isOver(i)?"Y":"",i.beforeId?"있음":"",i.afterId?"있음":""].map(q).join(",")));
+  const lines=[head.join(",")].concat(rows.map(i=>[i.part,i.round,i.no,i.title,i.target,i.issue,i.action,STATUS[i.status],i.owner,i.due,i.doneAt,isOver(i)?"Y":"",i.external?"Y":"",regDate(i),i.beforeId?"있음":"",i.afterId?"있음":""].map(q).join(",")));
   try{ await downloads.save({filename:`자체안전점검_시정조치_${state.filter.round||"전체"}.csv`, data:"﻿"+lines.join("\r\n")}); }
   catch(e){ if(e?.code!=="cancelled" && e?.code!=="declined") toast("내보내지 못했습니다"); }
 });
@@ -937,8 +969,8 @@ async function imgData(url, png){
 const bulletText=t=>String(t||"").split("\n").map(l=>l.trim()).filter(Boolean).map(l=>/^[○●•◦\-※]/.test(l)?l:"○ "+l).join("\n");
 async function exportDonePpt(){
   const parts=allParts();
-  const rows=state.items.filter(i=>inScope(i) && i.status==="done").sort((a,b)=>(parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.round).localeCompare(String(b.round)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true}));
-  if(!rows.length){ toast("지금 조건(점검월·파트·검색)에 완료된 시정요구가 없습니다"); return; }
+  const rows=state.items.filter(i=>inScope(i) && statusMatch(i)).sort((a,b)=>(parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.round).localeCompare(String(b.round)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true}));
+  if(!rows.length){ toast("지금 조건에 해당하는 시정요구가 없습니다"); return; }
   const btn=$("#btnPpt"), label=btn.textContent; btn.disabled=true;
   try{
     btn.textContent="PPT 준비 중…";
@@ -954,7 +986,8 @@ async function exportDonePpt(){
     const c=pptx.addSlide();
     c.addText("Strictly Private & Confidential",{x:4.0,y:0.35,w:3.9,h:0.3,align:"right",fontFace:"Times New Roman",italic:true,bold:true,color:"C00000",fontSize:11});
     c.addText([{text:"자체안전점검 재해분석 및 방지대책",options:{breakLine:true}},{text:`(${scope})`}],{x:0.5,y:3.6,w:PW-1,h:1.4,align:"center",valign:"middle",fontFace:F,bold:true,color:"0070C0",fontSize:26});
-    c.addText(`개선 완료 ${rows.length}건`+(state.filter.round? ` · 점검월 ${state.filter.round.replace("-","년 ")}월`:""),{x:0.5,y:5.05,w:PW-1,h:0.4,align:"center",fontFace:F,color:"595959",fontSize:13});
+    const cnt={open:0,doing:0,done:0}; rows.forEach(r=>cnt[r.status]=(cnt[r.status]||0)+1);
+    c.addText(`총 ${rows.length}건 · 완료 ${cnt.done} · 조치중 ${cnt.doing} · 미조치 ${cnt.open}`+(state.filter.ext?" · 외부작업":"")+(state.filter.round? ` · 점검월 ${state.filter.round.replace("-","년 ")}월`:""),{x:0.5,y:5.05,w:PW-1,h:0.4,align:"center",fontFace:F,color:"595959",fontSize:13});
     c.addText([{text:"한솔제지/장항공장",options:{breakLine:true}},{text:dateStr}],{x:3.4,y:7.2,w:4.5,h:1.0,align:"right",fontFace:F,bold:true,color:"1F2937",fontSize:17,charSpacing:2});
     if(logo){ const h=0.45, w=h*logo.w/logo.h; c.addImage({data:logo.data,x:0.45,y:10.85,w,h}); }
     // 건별 슬라이드
@@ -972,7 +1005,7 @@ async function exportDonePpt(){
       s.addTable([[cell(it.no||"",{align:"center",bold:true,fill:{color:"F2F2F2"}}), cell(it.title||"",{bold:true,fontSize:fsFor(it.title)>12?13:11})]],{x:X,y:1.05,w:W,colW:[1.6,W-1.6],rowH:[0.45]});
       s.addTable([[cell("대   상 – "+(it.target||""),{bold:true,fill:{color:"F2F2F2"}})]],{x:X,y:1.7,w:W,rowH:[0.42]});
       s.addTable([[cell("현황\n및\n문제점",{align:"center",bold:true,fontSize:13}), cell(bulletText(it.issue),{fontSize:fsFor(it.issue)})]],{x:X,y:2.32,w:W,colW:[1.3,W-1.3],rowH:[1.2]});
-      s.addTable([[cell("개선\n결과",{align:"center",bold:true,fontSize:13}), cell(bulletText(it.action),{fontSize:fsFor(it.action)})]],{x:X,y:3.72,w:W,colW:[1.3,W-1.3],rowH:[1.0]});
+      s.addTable([[cell("개선\n결과",{align:"center",bold:true,fontSize:13}), cell(it.action? bulletText(it.action) : "(조치 전)",{fontSize:fsFor(it.action),color:it.action?"000000":"A6A6A6"})]],{x:X,y:3.72,w:W,colW:[1.3,W-1.3],rowH:[1.0]});
       const py=4.95, half=W/2, boxH=5.0;
       s.addTable([[cell("개선 결과 내용",{align:"center",bold:true,colspan:2,fill:{color:"F2F2F2"}})],[cell("개선 전",{align:"center",bold:true}),cell("개선 후",{align:"center",bold:true})],[cell(""),cell("")]],{x:X,y:py,w:W,colW:[half,half],rowH:[0.42,0.42,boxH]});
       [[before,X],[after,X+half]].forEach(([img,x0])=>{
@@ -981,14 +1014,15 @@ async function exportDonePpt(){
         const r=Math.min(bw/img.w, bh/img.h), w=img.w*r, h=img.h*r;
         s.addImage({data:img.data,x:bx+(bw-w)/2,y:by+(bh-h)/2,w,h});
       });
-      const foot=[it.doneAt&&("완료일 "+it.doneAt), it.owner&&("담당 "+it.owner), it.round&&("점검월 "+it.round)].filter(Boolean).join("  ·  ");
+      const foot=["상태 "+(STATUS[it.status]||it.status), it.external&&"외부작업", regDate(it)&&("등록일 "+regDate(it)), it.due&&it.status!=="done"&&("조치기한 "+it.due), it.doneAt&&it.status==="done"&&("완료일 "+it.doneAt), it.owner&&("담당 "+it.owner), it.round&&("점검월 "+it.round)].filter(Boolean).join("  ·  ");
       if(foot) s.addText(foot,{x:X,y:10.95,w:W,h:0.3,align:"right",fontFace:F,fontSize:9,color:"7F7F7F"});
     }
     btn.textContent="파일 저장 중…";
     const buf=await pptx.write({outputType:"arraybuffer"});
-    const name=`자체안전점검_개선완료_${(state.filter.part||scope).replace(/[\\/:*?"<>|\s]/g,"")}_${state.filter.round||"전체"}.pptx`;
+    const stl=({"":"전체",open:"미조치",doing:"조치중",done:"완료",over:"기한초과"})[state.filter.status||""]+(state.filter.ext?"_외부작업":"");
+    const name=`자체안전점검_${stl}_${(state.filter.part||scope).replace(/[\\/:*?"<>|\s]/g,"")}_${state.filter.round||"전체"}.pptx`;
     await downloads.save({filename:name, data:new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"})});
-    toast(`완료 ${rows.length}건을 PPT로 만들었습니다`);
+    toast(`${rows.length}건을 PPT로 만들었습니다`);
   }catch(e){
     if(!["declined","cancelled","canceled","aborted"].includes(e?.code)) toast("PPT를 만들지 못했습니다: "+(e?.message||e?.code||e));
   }finally{ btn.disabled=false; btn.textContent=label; }
@@ -1100,6 +1134,7 @@ $("#selYes").addEventListener("click",async()=>{
 $("#fRound").addEventListener("change",e=>{state.filter.round=e.target.value;render();});
 $("#fPart").addEventListener("change",e=>{state.filter.part=e.target.value;render();});
 $("#fq").addEventListener("input",e=>{state.filter.q=e.target.value.trim();render();});
+$("#fExt").addEventListener("click",()=>{ state.filter.ext=!state.filter.ext; render(); });
 $("#fStatus").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; state.filter.status=b.dataset.v; for(const x of $("#fStatus").children) x.setAttribute("aria-pressed",String(x===b)); render(); });
 
 function applyRole(){

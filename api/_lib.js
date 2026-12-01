@@ -63,6 +63,7 @@ export function cleanItem(body) {
     const v = body[k];
     out[k] = v == null ? null : String(v).slice(0, max);
   }
+  if ('external' in body) out.external = body.external === true;
   if ('status' in out && !STATUSES.includes(out.status)) throw new HttpError(400, '상태 값이 올바르지 않습니다');
   for (const k of ['beforeId', 'afterId']) if (out[k] && !/^https:\/\//.test(out[k])) out[k] = null;
   return out;
