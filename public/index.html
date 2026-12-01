@@ -276,6 +276,13 @@ label.btn{cursor:pointer}
     <div class="filters" role="group" aria-label="필터">
       <div class="field-inline"><label for="fRound">점검월</label><select id="fRound"><option value="">전체</option></select></div>
       <div class="field-inline"><label for="fPart">파트</label><select id="fPart"><option value="">전체 파트</option></select></div>
+      <div class="field-inline"><label for="fSort">정렬</label><select id="fSort">
+        <option value="">기본 (급한 순)</option>
+        <option value="reg-desc">등록일 최신순 ↓</option>
+        <option value="reg-asc">등록일 오래된순 ↑</option>
+        <option value="due-asc">조치기한 빠른순</option>
+        <option value="done-desc">완료일 최신순</option>
+      </select></div>
       <div class="seg" id="fStatus" role="group" aria-label="상태">
         <button type="button" data-v="" aria-pressed="true">전체</button>
         <button type="button" data-v="open" aria-pressed="false">미조치</button>
@@ -424,6 +431,17 @@ function allParts(){
   return list;
 }
 const regDate=it=>{ const t=it.createdAt||it.updatedAt; if(!t) return ""; const d=new Date(t); if(isNaN(d)) return ""; return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
+const regTime=it=>Date.parse(it.createdAt||it.updatedAt||"")||0;
+function sortCmp(a,b){
+  const s=state.filter.sort; if(!s) return 0;
+  const tie=()=>String(a.part).localeCompare(String(b.part),"ko")||String(a.no).localeCompare(String(b.no),"ko",{numeric:true});
+  if(s==="reg-desc") return (regTime(b)-regTime(a))||tie();
+  if(s==="reg-asc") return (regTime(a)-regTime(b))||tie();
+  if(s==="due-asc") return (a.due||"9999").localeCompare(b.due||"9999")||tie();
+  if(s==="done-desc") return String(b.doneAt||"").localeCompare(String(a.doneAt||""))||tie();
+  return 0;
+}
+const sortLabel=()=>{ const o=$("#fSort").selectedOptions[0]; return state.filter.sort&&o? o.textContent.replace(/[↑↓]/g,"").trim() : "기한초과 → 미조치 → 조치중 → 완료 순"; };
 function inScope(it, ignorePart, ignoreExt){
   const f=state.filter;
   if(!ignoreExt && f.ext && !it.external) return false;
@@ -480,10 +498,11 @@ function render(){
 
   // item list
   const list=scoped.filter(statusMatch).sort((a,b)=>{
+    if(state.filter.sort) return sortCmp(a,b);
     const rank=i=> isOver(i)?0 : i.status==="open"?1 : i.status==="doing"?2 : 3;
     return rank(a)-rank(b) || (parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true});
   });
-  $("#itemsHint").textContent=`${list.length}건 표시 · 기한초과 → 미조치 → 조치중 → 완료 순`;
+  $("#itemsHint").textContent=`${list.length}건 표시 · ${sortLabel()}`;
   { const n=state.items.filter(i=>inScope(i,false,true) && i.external).length; $("#fExt").textContent=`외부작업만 (${n})`; $("#fExt").setAttribute("aria-pressed",String(!!state.filter.ext)); }
   const ul=$("#itemList"); ul.replaceChildren(); ul.classList.toggle("selmode",!!state.selMode);
   for(const id of [...state.sel]) if(!state.items.some(i=>i.id===id)) state.sel.delete(id);
@@ -672,7 +691,7 @@ $("#setForm").addEventListener("submit",async e=>{
 
 /* ---------- CSV ---------- */
 $("#btnCsv").addEventListener("click",async()=>{
-  const rows=state.items.filter(i=>inScope(i)).filter(statusMatch);
+  const rows=state.items.filter(i=>inScope(i)).filter(statusMatch).sort(sortCmp);
   const head=["파트","점검월","번호","제목","대상","현황 및 문제점","개선 결과","상태","담당자","조치기한","완료일","기한초과","외부작업","등록일","개선전 사진","개선후 사진"];
   const q=v=>{ const s=String(v??""); return /[",\n]/.test(s)? '"'+s.replace(/"/g,'""')+'"' : s; };
   const lines=[head.join(",")].concat(rows.map(i=>[i.part,i.round,i.no,i.title,i.target,i.issue,i.action,STATUS[i.status],i.owner,i.due,i.doneAt,isOver(i)?"Y":"",i.external?"Y":"",regDate(i),i.beforeId?"있음":"",i.afterId?"있음":""].map(q).join(",")));
@@ -969,7 +988,7 @@ async function imgData(url, png){
 const bulletText=t=>String(t||"").split("\n").map(l=>l.trim()).filter(Boolean).map(l=>/^[○●•◦\-※]/.test(l)?l:"○ "+l).join("\n");
 async function exportDonePpt(){
   const parts=allParts();
-  const rows=state.items.filter(i=>inScope(i) && statusMatch(i)).sort((a,b)=>(parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.round).localeCompare(String(b.round)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true}));
+  const rows=state.items.filter(i=>inScope(i) && statusMatch(i)).sort((a,b)=>sortCmp(a,b) || (parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.round).localeCompare(String(b.round)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true}));
   if(!rows.length){ toast("지금 조건에 해당하는 시정요구가 없습니다"); return; }
   const btn=$("#btnPpt"), label=btn.textContent; btn.disabled=true;
   try{
@@ -1134,6 +1153,8 @@ $("#selYes").addEventListener("click",async()=>{
 $("#fRound").addEventListener("change",e=>{state.filter.round=e.target.value;render();});
 $("#fPart").addEventListener("change",e=>{state.filter.part=e.target.value;render();});
 $("#fq").addEventListener("input",e=>{state.filter.q=e.target.value.trim();render();});
+try{ const v=localStorage.getItem("sb-sort")||""; if([...$("#fSort").options].some(o=>o.value===v)){ state.filter.sort=v; $("#fSort").value=v; } }catch{}
+$("#fSort").addEventListener("change",e=>{ state.filter.sort=e.target.value; try{ localStorage.setItem("sb-sort",e.target.value); }catch{} render(); });
 $("#fExt").addEventListener("click",()=>{ state.filter.ext=!state.filter.ext; render(); });
 $("#fStatus").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; state.filter.status=b.dataset.v; for(const x of $("#fStatus").children) x.setAttribute("aria-pressed",String(x===b)); render(); });
 
