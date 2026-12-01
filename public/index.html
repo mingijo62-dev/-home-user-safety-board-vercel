@@ -500,7 +500,7 @@ function render(){
     return rank(a)-rank(b) || (parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true});
   });
   $("#itemsHint").textContent=`${list.length}건 표시 · ${sortLabel()}`;
-  { const n=state.items.filter(i=>inScope(i,false,true) && i.external).length; $("#fExt").textContent="외부작업"; $("#fExt").title=`외부작업 ${n}건만 보기`; $("#fExt").setAttribute("aria-pressed",String(!!state.filter.ext)); }
+  { const n=state.items.filter(i=>inScope(i,false,true) && i.external).length; $("#fExt").textContent=`외부작업 (${n})`; $("#fExt").title=`외부작업 ${n}건만 보기`; $("#fExt").setAttribute("aria-pressed",String(!!state.filter.ext)); }
   const ul=$("#itemList"); ul.replaceChildren(); ul.classList.toggle("selmode",!!state.selMode);
   for(const id of [...state.sel]) if(!state.items.some(i=>i.id===id)) state.sel.delete(id);
   state.visible=list;
