@@ -187,6 +187,9 @@ dialog::backdrop{background:rgba(10,16,24,.55)}
 .ext:disabled{cursor:default}
 .chip{border:1px solid var(--line-strong);background:var(--surface);border-radius:7px;padding:7px 12px;font-size:13px;font-weight:700;color:var(--ink-2);white-space:nowrap}
 .chip[aria-pressed=true]{background:var(--ext);border-color:var(--ext);color:var(--accent-ink)}
+.chip{display:inline-flex;align-items:center;gap:7px}
+.chip .cnt{min-width:22px;padding:1px 7px;border-radius:999px;background:var(--ext-soft);color:var(--ext);font-family:var(--f-num);font-size:12px;font-weight:700;text-align:center}
+.chip[aria-pressed=true] .cnt{background:var(--surface);color:var(--ext)}
 .item .m .reg{color:var(--ink-3);font-family:var(--f-num);font-size:12px}
 .meta .chk-row{display:flex;align-items:center;gap:8px;height:36px;color:var(--ink);font-weight:600;font-size:13px}
 .meta .chk-row input{width:18px;height:18px;accent-color:var(--ext)}
@@ -287,7 +290,7 @@ label.btn{cursor:pointer}
         <button type="button" data-v="done" aria-pressed="false">완료</button>
         <button type="button" data-v="over" aria-pressed="false">기한초과</button>
       </div>
-      <button type="button" class="chip" id="fExt" aria-pressed="false">외부작업</button>
+      <button type="button" class="chip" id="fExt" aria-pressed="false">외부작업<span class="cnt">0</span></button>
       <div class="grow"><input type="search" id="fq" placeholder="제목·대상·내용·담당자 검색" aria-label="검색"></div>
     </div>
 
@@ -500,7 +503,7 @@ function render(){
     return rank(a)-rank(b) || (parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true});
   });
   $("#itemsHint").textContent=`${list.length}건 표시 · ${sortLabel()}`;
-  { const n=state.items.filter(i=>inScope(i,false,true) && i.external).length; $("#fExt").textContent=`외부작업 (${n})`; $("#fExt").title=`외부작업 ${n}건만 보기`; $("#fExt").setAttribute("aria-pressed",String(!!state.filter.ext)); }
+  { const n=state.items.filter(i=>inScope(i,false,true) && i.external).length; $("#fExt").replaceChildren(document.createTextNode("외부작업"), el("span",{class:"cnt",text:String(n)})); $("#fExt").title=`외부작업 ${n}건만 보기`; $("#fExt").setAttribute("aria-pressed",String(!!state.filter.ext)); }
   const ul=$("#itemList"); ul.replaceChildren(); ul.classList.toggle("selmode",!!state.selMode);
   for(const id of [...state.sel]) if(!state.items.some(i=>i.id===id)) state.sel.delete(id);
   state.visible=list;
