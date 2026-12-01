@@ -52,7 +52,7 @@ export const handle = fn => async req => {
   catch (e) { console.error(e); return json({ error: e.message || '서버 오류' }, e.status || 500); }
 };
 
-const STR = { part: 60, round: 7, status: 10, due: 10, owner: 60, doneAt: 10, no: 40, title: 300, target: 300, issue: 5000, action: 5000, beforeId: 1000, afterId: 1000, updatedAt: 40, createdAt: 40, source: 300 };
+const STR = { part: 60, round: 7, status: 10, due: 10, owner: 60, doneAt: 10, no: 40, title: 300, target: 300, issue: 5000, action: 5000, beforeId: 1000, afterId: 1000, beforeThumb: 1000, afterThumb: 1000, updatedAt: 40, createdAt: 40, source: 300 };
 const STATUSES = ['open', 'doing', 'done'];
 // 허용된 필드만 저장
 export function cleanItem(body) {
@@ -65,6 +65,6 @@ export function cleanItem(body) {
   }
   if ('external' in body) out.external = body.external === true;
   if ('status' in out && !STATUSES.includes(out.status)) throw new HttpError(400, '상태 값이 올바르지 않습니다');
-  for (const k of ['beforeId', 'afterId']) if (out[k] && !/^https:\/\//.test(out[k])) out[k] = null;
+  for (const k of ['beforeId', 'afterId', 'beforeThumb', 'afterThumb']) if (out[k] && !/^https:\/\//.test(out[k])) out[k] = null;
   return out;
 }

@@ -500,6 +500,7 @@ function render(){
   });
   $("#itemsHint").textContent=`${list.length}건 표시 · ${sortLabel()}`;
   { const n=state.items.filter(i=>inScope(i,false,true) && i.external).length; $("#fExt").replaceChildren(document.createTextNode("외부작업"), el("span",{class:"cnt",text:String(n)})); $("#fExt").title=`외부작업 ${n}건만 보기`; $("#fExt").setAttribute("aria-pressed",String(!!state.filter.ext)); }
+  if(thumbObs) thumbObs.disconnect();
   const ul=$("#itemList"); ul.replaceChildren(); ul.classList.toggle("selmode",!!state.selMode);
   for(const id of [...state.sel]) if(!state.items.some(i=>i.id===id)) state.sel.delete(id);
   state.visible=list;
@@ -519,8 +520,10 @@ function render(){
       it.status==="done"&&it.doneAt? el("span",{text:"완료 · "+it.doneAt}):null,
       regDate(it)? el("span",{class:"reg",text:"등록 · "+regDate(it)}):null);
     const th=el("div",{class:"thumbs"});
-    for(const [k,lab] of [["beforeId","전"],["afterId","후"]]){
-      const s=el("span",{title:"개선 "+lab}); if(it[k]) s.style.backgroundImage=`url("${blobUrl(it[k])}")`; else s.textContent=lab; th.append(s);
+    for(const [k,tk,lab] of [["beforeId","beforeThumb","전"],["afterId","afterThumb","후"]]){
+      const s=el("span",{title:"개선 "+lab});
+      if(it[k]){ s.dataset.src=blobUrl(it[tk]||it[k]); if(!it[tk]){ s.dataset.need=k; s.dataset.id=it.id; } lazyThumb(s); } else s.textContent=lab;
+      th.append(s);
     }
     const li=el("li",{class:"item",tabindex:"0"},
       el("div",{class:"code"}, el("b",{text:it.part||"미지정"}), el("span",{text:it.no||"—"})),
@@ -585,7 +588,7 @@ function renderSlot(which){
     input.addEventListener("change",()=>{ if(input.files[0]) uploadPhoto(which,input.files[0]); });
     slot.append(input);
     ops.append(el("label",{class:"up",for:fid,text: id?"사진 교체":"사진 올리기"}));
-    if(id) ops.append(el("button",{type:"button",text:"삭제",onclick:()=>{ state.draft[key]=null; renderSlot(which); }}));
+    if(id) ops.append(el("button",{type:"button",text:"삭제",onclick:()=>{ state.draft[key]=null; state.draft[which+"Thumb"]=null; renderSlot(which); }}));
   }
   if(!id) slot.append(el("span",{text: canWrite&&assets? (which==="before"?"개선 전 사진":"개선 후 사진")+"\n여기를 누르고 Ctrl+V로 붙여넣기\n또는 끌어다 놓기" : "사진 없음", style:"white-space:pre-line;padding:12px"}));
   if(ops.childNodes.length) slot.append(ops);
@@ -606,7 +609,7 @@ async function shrink(file){
 async function uploadPhoto(which, file){
   if(!file.type.startsWith("image/")){ toast("이미지 파일만 올릴 수 있습니다"); return; }
   const slot=$(which==="before"?"#slotBefore":"#slotAfter"); slot.classList.add("busy");
-  try{ const blob=await shrink(file); const r=await assets.upload(blob); state.draft[which+"Id"]=r.id; renderSlot(which); }
+  try{ const r=await uploadWithThumb(file); state.draft[which+"Id"]=r.id; state.draft[which+"Thumb"]=r.thumb; renderSlot(which); }
   catch(e){ toast("사진을 올리지 못했습니다: "+(e?.message||e?.code||"알 수 없는 오류")); }
   finally{ slot.classList.remove("busy"); }
 }
@@ -655,7 +658,7 @@ $("#sheet").addEventListener("submit",async e=>{
     no:$("#sNo").value.trim(), title:$("#sTitle").value.trim(), target:$("#sTarget").value.trim(),
     issue:$("#sIssue").value.trim(), action:$("#sAction").value.trim(),
     external:$("#sExt").checked,
-    beforeId:d.beforeId||null, afterId:d.afterId||null,
+    beforeId:d.beforeId||null, afterId:d.afterId||null, beforeThumb:d.beforeId? (d.beforeThumb||null) : null, afterThumb:d.afterId? (d.afterThumb||null) : null,
     updatedAt:new Date().toISOString(), updatedBy:myId||null
   };
   if(!rec.part){ toast("파트를 선택하세요"); $("#sPart").focus(); return; }
@@ -938,16 +941,16 @@ $("#impForm").addEventListener("submit",async e=>{
   for(let i=0;i<sel.length;i++){
     const it=sel[i]; $("#impProg").textContent=`${i+1} / ${sel.length} 등록 중… (슬라이드 ${it.slide})`;
     try{
-      const ids={};
+      const ids={}, thumbs={};
       for(const k of ["before","after"]){
         if(!it[k]) { ids[k]=null; continue; }
         if(!assets){ ids[k]=null; it.warns.push("사진 업로드 권한이 없어 글만 등록했습니다"); continue; }
-        ids[k]=(await assets.upload(await shrink(it[k]))).id;
+        const u=await uploadWithThumb(it[k]); ids[k]=u.id; thumbs[k]=u.thumb;
       }
       const now=new Date().toISOString();
       const rec={part:it.part, round:it.round, status:it.status, due:"", owner:"", doneAt: it.status==="done"? (it.doneAt||today()) : "",
         no:it.no, title:it.title.trim(), target:it.target||"", issue:it.issue||"", action:it.action||"",
-        beforeId:ids.before, afterId:ids.after, updatedAt:now, updatedBy:myId||null, source:"ppt:"+imp.name};
+        beforeId:ids.before, afterId:ids.after, beforeThumb:thumbs.before||null, afterThumb:thumbs.after||null, updatedAt:now, updatedBy:myId||null, source:"ppt:"+imp.name};
       const dup=dupOf(it);
       if(dup){ await db.doc("items/"+dup.id).update(rec); }
       else { rec.createdAt=now; rec.createdBy=myId||null; await db.collection("items").doc().set(rec); }
@@ -1111,11 +1114,11 @@ $("#bulkForm").addEventListener("submit",async e=>{
   for(let i=0;i<todo.length;i++){
     const b=todo[i]; $("#bulkProg").textContent=`${i+1} / ${todo.length} 등록 중…`;
     try{
-      const up=await assets.upload(await shrink(b.file));
+      const up=await uploadWithThumb(b.file);
       const now=new Date().toISOString(), idx=bulk.indexOf(b)+1;
       const rec={part, round, status:"open", due:$("#bDue").value||"", owner:$("#bOwner").value.trim(), doneAt:"",
         no:b.no, title:(b.title.trim()||`현장 지적사항 (사진 ${idx})`), target:b.target.trim(), issue:b.issue.trim(), action:"",
-        beforeId:up.id, afterId:null, updatedAt:now, updatedBy:myId||null, createdAt:now, createdBy:myId||null, source:"photos"};
+        beforeId:up.id, beforeThumb:up.thumb, afterId:null, updatedAt:now, updatedBy:myId||null, createdAt:now, createdBy:myId||null, source:"photos"};
       await db.collection("items").doc().set(rec);
       b.result={ok:true,msg:"등록됨"}; ok++;
     }catch(err){ b.result={ok:false,msg:"실패: "+(err?.message||err?.code||err)}; }
@@ -1144,6 +1147,53 @@ $("#selYes").addEventListener("click",async()=>{
   toast(fail? `${ok}건 삭제, ${fail}건 실패` : `${ok}건을 삭제했습니다`);
   if(!fail) endSelect(); else render();
 });
+
+/* ---------- 목록 썸네일 ---------- */
+// 사진을 올릴 때 160px 썸네일을 따로 만들어 목록에서는 그것만 불러온다. 원본은 그대로 둔다.
+async function makeThumb(blob){
+  try{
+    const bmp=await createImageBitmap(blob,{imageOrientation:"from-image"});
+    const s=Math.min(1,160/Math.max(bmp.width,bmp.height));
+    const c=document.createElement("canvas"); c.width=Math.max(1,Math.round(bmp.width*s)); c.height=Math.max(1,Math.round(bmp.height*s));
+    const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(bmp,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(b=>r(b),"image/jpeg",0.72));
+  }catch{ return null; }
+}
+async function uploadWithThumb(file){
+  const big=await shrink(file); const up=await assets.upload(big);
+  let thumb=null; try{ const t=await makeThumb(big); if(t) thumb=(await assets.upload(t)).id; }catch{}
+  return {id:up.id, thumb};
+}
+let quietUpdate=(path,data)=>db.doc(path).update(data);
+async function fetchBlob(url){
+  try{ const r=await fetch(url); if(r.ok) return await r.blob(); }catch{}
+  if(typeof photoProxy==="function"){ const r=await fetch(photoProxy(url)); if(r.ok) return await r.blob(); }
+  throw new Error("사진을 불러오지 못했습니다");
+}
+// 예전에 올린 사진: 목록에서 처음 보일 때 썸네일을 만들어 저장해 둔다 (한 번만)
+const thumbBusy=new Set(); let thumbQ=Promise.resolve();
+function backfillThumb(id,k){
+  const tk=k==="beforeId"?"beforeThumb":"afterThumb", key=id+":"+k;
+  if(thumbBusy.has(key)||!canWrite||!assets||!db) return; thumbBusy.add(key);
+  thumbQ=thumbQ.then(async()=>{
+    const it=state.items.find(i=>i.id===id); if(!it||!it[k]||it[tk]) return;
+    try{
+      const t=await makeThumb(await fetchBlob(blobUrl(it[k]))); if(!t) return;
+      const up=await assets.upload(t);
+      const cur=state.items.find(i=>i.id===id); if(!cur||cur[k]!==it[k]||cur[tk]) return;
+      await quietUpdate("items/"+id,{[tk]:up.id}); cur[tk]=up.id;
+    }catch{}
+  });
+}
+// 화면에 보이는 줄의 사진만 불러온다
+const thumbObs = "IntersectionObserver" in window ? new IntersectionObserver(es=>{
+  for(const e of es){ if(!e.isIntersecting) continue; const s=e.target; thumbObs.unobserve(s); showThumb(s); }
+},{rootMargin:"300px 0px"}) : null;
+function showThumb(s){
+  s.style.backgroundImage=`url("${s.dataset.src}")`;
+  if(s.dataset.need) backfillThumb(s.dataset.id, s.dataset.need);
+}
+function lazyThumb(s){ if(thumbObs) thumbObs.observe(s); else showThumb(s); }
 
 /* ---------- filters ---------- */
 $("#fRound").addEventListener("change",e=>{state.filter.round=e.target.value;render();});
@@ -1210,6 +1260,7 @@ downloads={ save: async({filename,data})=>{
 } };
 canWrite=true; canAdmin=true; applyRole(); $("#btnCsv").hidden=false; $("#btnPpt").hidden=false;
 photoProxy=u=>"/api/photo?u="+encodeURIComponent(u);
+quietUpdate=(path,data)=>api("PATCH","/api/items?id="+encodeURIComponent(path.split("/")[1]),data);
 render();
 db.doc("settings/parts").onSnapshot(s=>{ state.parts=(s.data().list||[]).map(String); render(); });
 db.collection("items").onSnapshot(snap=>{ state.items=snap.docs.map(d=>({id:d.id, ...d.data()})); state.loaded=true; render(); });
