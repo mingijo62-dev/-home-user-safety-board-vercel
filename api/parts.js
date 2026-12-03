@@ -2,8 +2,9 @@ import { sql, init, json, handle, HttpError } from './_lib.js';
 
 export const GET = handle(async () => {
   await init();
-  const rows = await sql`select value from sb_settings where key = 'parts'`;
-  return json({ list: rows[0]?.value?.list || [] });
+  const rows = await sql`select key, value from sb_settings where key in ('parts', 'lastBackup')`;
+  const get = k => rows.find(r => r.key === k)?.value;
+  return json({ list: get('parts')?.list || [], lastBackup: get('lastBackup') || null });
 });
 
 export const PUT = handle(async req => {

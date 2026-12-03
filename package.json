@@ -2,9 +2,12 @@
   "name": "safety-correction-board",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "@neondatabase/serverless": "1.2.0",
-    "@vercel/blob": "2.8.2"
+    "@vercel/blob": "2.8.2",
+    "jszip": "3.10.1"
   }
 }

@@ -179,6 +179,19 @@ dialog::backdrop{background:rgba(10,16,24,.55)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;box-shadow:var(--shadow);z-index:50}
 .settings textarea{width:100%;min-height:300px;font-family:var(--f-body);line-height:1.7}
 .ro .editonly{display:none!important}
+/* 백업 */
+#bkStatus{display:inline-flex;align-items:center;gap:5px;margin-left:8px;font-weight:600}
+#bkStatus.ok{color:var(--done)}#bkStatus.warn{color:var(--open)}
+#dlgBackup{width:min(760px,calc(100vw - 24px))}
+.bk-sec{border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:grid;gap:8px}
+.bk-sec h4{margin:0;font-size:14px}
+.bk-sec p,.bk-sec li{margin:0;font-size:13px;color:var(--ink-2);line-height:1.6}
+.bk-sec ol{margin:0;padding-left:20px;display:grid;gap:2px}
+.bk-big{font-size:15px;font-weight:700;color:var(--ink)}
+.bk-list{max-height:180px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:12.5px;color:var(--ink-2)}
+.bk-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+a.btn{text-decoration:none;color:var(--ink)}
+
 /* 출력 (인쇄용 양식) */
 #printArea{display:none}
 @media print{
@@ -282,12 +295,13 @@ label.btn{cursor:pointer}
   <div class="wrap">
     <div class="brand">
       <img class="logo" src="hansol-logo.png" alt="Hansol" width="125" height="30"><span class="brand-div" aria-hidden="true"></span>
-      <div><h1>자체안전점검 시정조치 현황판</h1><p id="subtitle">파트별 시정요구사항 등록 · 조치 · 완료 모니터링</p></div>
+      <div><h1>자체안전점검 시정조치 현황판</h1><p id="subtitle">파트별 시정요구사항 등록 · 조치 · 완료 모니터링<span id="bkStatus"></span></p></div>
     </div>
     <div class="actions">
       <button class="btn" id="btnPpt" type="button" hidden title="지금 목록에 보이는 건(점검월·파트·상태·외부작업·검색 조건 그대로)을 점검 양식 PPT로 받습니다">PPT 다운로드</button>
       <button class="btn" id="btnXlsx" type="button" hidden title="외부작업으로 체크된 건을 파트·대상·현황 및 문제점 3칸 엑셀로 받습니다 (지금 고른 파트·점검월·상태·검색 조건 적용)">외부작업 엑셀</button>
       <button class="btn" id="btnCsv" type="button" hidden>CSV 내보내기</button>
+      <button class="btn" id="btnBackup" type="button">백업</button>
       <button class="btn" id="btnSettings" type="button" hidden>파트 설정</button>
       <button class="btn editonly" id="btnBulk" type="button">사진 일괄 등록</button>
       <label class="btn editonly" id="btnImp" for="impFile">PPT 가져오기</label>
@@ -427,6 +441,41 @@ label.btn{cursor:pointer}
       <input type="file" id="bulkFile" accept="image/*" multiple hidden></div>
     <div class="bulk-grid" id="bulkGrid"></div>
     <div class="sheet-f"><span class="who" id="bulkProg"></span><div class="btns"><button class="btn" type="button" id="bulkClear" hidden>모두 비우기</button><button class="btn" type="button" data-close>닫기</button><button class="btn primary" type="submit" id="bulkGo" disabled>등록</button></div></div>
+  </form>
+</dialog>
+
+<dialog id="dlgBackup" aria-labelledby="bkTitle">
+  <form class="sheet" method="dialog">
+    <div class="sheet-h"><h3 id="bkTitle">백업</h3><button class="x" type="button" data-close aria-label="닫기">×</button></div>
+    <div class="bk-sec">
+      <h4>자동 백업 상태</h4>
+      <div class="bk-big" id="bkInfo">기록 없음</div>
+      <p>회사 PC가 정해진 시간마다 이 사이트에서 백업을 받아 공용폴더에 날짜별로 저장합니다. (사진 제외 · 데이터와 엑셀 정리본)</p>
+    </div>
+    <div class="bk-sec">
+      <h4>회사 PC에 자동 백업 설정하기 (처음 한 번)</h4>
+      <ol>
+        <li>아래 <b>설치 파일</b>을 받아 회사 PC에서 압축을 풉니다.</li>
+        <li><b>자동백업_등록.bat</b>을 더블클릭합니다.</li>
+        <li>안내에 따라 <b>백업 키</b>를 붙여넣고, <b>공용폴더</b>를 고르고, <b>시간·보관 기간</b>을 정합니다.</li>
+        <li>등록이 끝나면 시험 백업이 한 번 실행되어 공용폴더에 파일이 생깁니다.</li>
+      </ol>
+      <div class="bk-row"><a class="btn" href="backup-pc/safety-backup-setup.zip" download>설치 파일 받기 (ZIP)</a><span class="who">중지하려면 압축 푼 폴더의 자동백업_해제.bat을 더블클릭</span></div>
+    </div>
+    <div class="bk-sec">
+      <h4>백업에서 되살리기</h4>
+      <p>공용폴더의 백업 ZIP 파일을 올리면, 그 백업에는 있는데 <b>지금은 없는(지워진) 건만</b> 다시 추가합니다. 지금 있는 건은 바뀌지 않습니다.</p>
+      <div class="bk-row"><label class="btn" for="bkFile">백업 파일 선택</label><input type="file" id="bkFile" accept=".zip,.json" hidden><span class="who" id="bkPick"></span></div>
+      <div id="bkPreview" hidden>
+        <div class="bk-big" id="bkSum"></div>
+        <div class="bk-list" id="bkList"></div>
+        <div class="bk-row" style="margin-top:8px">
+          <button class="btn primary" type="button" id="bkGo">되살리기</button>
+          <span class="confirm" id="bkConfirm" hidden><span id="bkAsk"></span><button class="btn danger" type="button" id="bkYes">되살리기</button><button class="btn" type="button" id="bkNo">취소</button></span>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-f"><span class="who" id="bkProg"></span><div class="btns"><button class="btn" type="button" data-close>닫기</button></div></div>
   </form>
 </dialog>
 
@@ -1311,6 +1360,49 @@ async function printSheet(){
 window.addEventListener("afterprint",()=>$("#printArea").replaceChildren());
 $("#btnPrint").addEventListener("click",printSheet);
 
+/* ---------- 백업 · 되살리기 ---------- */
+const dlgBackup=$("#dlgBackup"); let bkItems=[];
+const fmtKst=iso=>{ const d=new Date(iso); if(isNaN(d)) return ""; return d.toLocaleString("ko-KR",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}); };
+function renderBackupStatus(){
+  const s=$("#bkStatus"), lb=state.lastBackup;
+  if(!lb||!lb.at){ s.textContent="· 자동 백업 기록 없음"; s.className="warn"; $("#bkInfo").textContent="아직 자동 백업 기록이 없습니다"; return; }
+  const days=(Date.now()-Date.parse(lb.at))/864e5;
+  s.textContent=`· 마지막 백업 ${fmtKst(lb.at)}`; s.className= days>2? "warn":"ok";
+  s.title= days>2? "자동 백업이 2일 넘게 실행되지 않았습니다. 백업용 PC를 확인하세요." : `${lb.count}건 백업됨`;
+  $("#bkInfo").textContent=`마지막 백업 ${new Date(lb.at).toLocaleString("ko-KR")} · ${lb.count}건`+(lb.from? ` · ${lb.from}`:"")+(days>2? "  (2일 넘게 백업 없음)":"");
+}
+$("#btnBackup").addEventListener("click",()=>{ renderBackupStatus(); dlgBackup.showModal(); });
+dlgBackup.addEventListener("click",e=>{ if(e.target.closest("[data-close]")) dlgBackup.close(); });
+$("#bkFile").addEventListener("change",async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  $("#bkPick").textContent=f.name; $("#bkPreview").hidden=true; $("#bkProg").textContent="백업 파일을 읽는 중…";
+  try{
+    let text;
+    if(/\.json$/i.test(f.name)) text=await f.text();
+    else { const z=await JSZip.loadAsync(f); const d=z.file("data.json"); if(!d) throw new Error("백업 ZIP 안에 data.json이 없습니다"); text=await d.async("string"); }
+    const data=JSON.parse(text);
+    if(data.app!=="safety-correction-board"||!Array.isArray(data.items)) throw new Error("이 사이트의 백업 파일이 아닙니다");
+    const have=new Set(state.items.map(i=>i.id));
+    bkItems=data.items.filter(i=>i && i.id && !have.has(i.id));
+    $("#bkSum").textContent=`${new Date(data.exportedAt).toLocaleString("ko-KR")} 백업 · 전체 ${data.items.length}건 중 지금 없는 건 ${bkItems.length}건`;
+    const ul=$("#bkList"); ul.replaceChildren(...(bkItems.length? bkItems.slice(0,200).map(i=>el("div",{text:`${i.part||""} ${i.no||""} · ${i.title||""}`})) : [el("div",{text:"되살릴 건이 없습니다. 백업에 있는 건이 모두 지금도 있습니다."})]));
+    $("#bkGo").hidden=!bkItems.length; $("#bkConfirm").hidden=true; $("#bkPreview").hidden=false; $("#bkProg").textContent="";
+  }catch(err){ $("#bkProg").textContent="읽지 못했습니다: "+(err.message||err)+" (DRM이 걸린 파일이면 해제 후 올려 주세요)"; }
+});
+$("#bkGo").addEventListener("click",()=>{ $("#bkAsk").textContent=`${bkItems.length}건을 되살릴까요? `; $("#bkConfirm").hidden=false; $("#bkGo").hidden=true; });
+$("#bkNo").addEventListener("click",()=>{ $("#bkConfirm").hidden=true; $("#bkGo").hidden=false; });
+$("#bkYes").addEventListener("click",async()=>{
+  $("#bkConfirm").hidden=true; let added=0, skipped=0;
+  try{
+    for(let i=0;i<bkItems.length;i+=200){
+      $("#bkProg").textContent=`되살리는 중… ${Math.min(i+200,bkItems.length)}/${bkItems.length}`;
+      const r=await api("POST","/api/restore",{items:bkItems.slice(i,i+200)}); added+=r.added; skipped+=r.skipped;
+    }
+    $("#bkProg").textContent=`${added}건 되살림`+(skipped? ` · ${skipped}건은 이미 있거나 형식이 맞지 않아 건너뜀`:"");
+    toast(`${added}건을 되살렸습니다`); bkItems=[]; $("#bkPreview").hidden=true; await refresh();
+  }catch(err){ $("#bkProg").textContent="되살리지 못했습니다: "+(err.message||err); $("#bkGo").hidden=false; }
+});
+
 /* ---------- filters ---------- */
 $("#fRound").addEventListener("change",e=>{state.filter.round=e.target.value;render();});
 $("#fPart").addEventListener("change",e=>{state.filter.part=e.target.value;render();});
@@ -1341,7 +1433,7 @@ function refresh(){
   refreshing ??= (async()=>{
     try{
       const [a,b]=await Promise.all([api("GET","/api/items"), api("GET","/api/parts")]);
-      subs.parts.forEach(f=>f(b.list||[])); subs.items.forEach(f=>f(a.items||[]));
+      subs.parts.forEach(f=>f(b.list||[])); state.lastBackup=b.lastBackup||null; renderBackupStatus(); subs.items.forEach(f=>f(a.items||[]));
       note(null);
     }catch(e){ note("현황을 불러오지 못했습니다: "+(e.message||e), true); }
     finally{ refreshing=null; }

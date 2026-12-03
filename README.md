@@ -38,3 +38,10 @@
 - 사진은 Blob 공개 URL로 저장되어 URL을 아는 사람은 볼 수 있습니다.
 - 파트 목록 기본값은 `api/_lib.js`의 `DEFAULT_PARTS`입니다(처음 한 번만 적용). 이후에는 화면의 ‘파트 설정’에서 바꿉니다.
 - 화면은 15초마다 자동으로 새로 고쳐져 다른 파트가 입력한 내용이 반영됩니다.
+
+## 자동 백업 (회사 PC → 공용폴더)
+
+- 사이트: `GET /api/backup` (헤더 `x-backup-key` = 환경 변수 `BACKUP_KEY`) → ZIP(data.json + 엑셀 정리본)
+- 되살리기: 사이트 [백업] → 백업 ZIP 선택 → 지금 없는 건만 다시 추가 (`POST /api/restore`)
+- 회사 PC: 사이트 [백업] → [설치 파일 받기] → `자동백업_등록.bat` 실행 (원본: `backup-pc/`)
+- 설치 ZIP 다시 만들기: `backup-pc/` 파일을 고친 뒤 `public/backup-pc/safety-backup-setup.zip`을 새로 묶습니다.

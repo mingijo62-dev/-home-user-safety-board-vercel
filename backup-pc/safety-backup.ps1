@@ -1,0 +1,159 @@
+﻿# 자체안전점검 시정조치 현황판 - 회사 PC 자동 백업
+#   -Install   : 설정(백업 키, 공용폴더, 시간, 보관 기간)을 묻고 작업 스케줄러에 등록한 뒤 시험 백업 1회
+#   -Run       : 백업 1회 실행 (작업 스케줄러가 호출)
+#   -Uninstall : 예약 작업과 설정 삭제 (공용폴더의 백업 파일은 지우지 않음)
+param([switch]$Install, [switch]$Run, [switch]$Uninstall)
+
+$ErrorActionPreference = 'Stop'
+$DefaultUrl = 'https://jh-safety-board.vercel.app'
+$AppDir     = Join-Path $env:APPDATA 'SafetyBoardBackup'
+$CfgPath    = Join-Path $AppDir 'config.json'
+$LocalLog   = Join-Path $AppDir 'backup-log.txt'
+$TaskName   = 'SafetyBoardBackup'
+$FilePart   = '_시정조치_백업.zip'
+
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+
+function Write-Log([string]$Folder, [string]$Msg) {
+  $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Msg
+  New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
+  Add-Content -Path $LocalLog -Value $line -Encoding UTF8
+  if ($Folder -and (Test-Path -LiteralPath $Folder)) {
+    try { Add-Content -LiteralPath (Join-Path $Folder '백업기록.txt') -Value $line -Encoding UTF8 } catch {}
+  }
+}
+
+function Read-Config {
+  if (-not (Test-Path $CfgPath)) { throw '설정 파일이 없습니다. 자동백업_등록.bat을 먼저 실행하세요.' }
+  Get-Content -Path $CfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+}
+
+function Get-PlainKey($Enc) {
+  $sec  = ConvertTo-SecureString $Enc
+  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+  try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+}
+
+function Invoke-Backup {
+  $c = Read-Config
+  $key  = Get-PlainKey $c.key
+  $name = (Get-Date -Format 'yyyy-MM-dd') + $FilePart
+  $tmp  = Join-Path $env:TEMP $name
+  for ($i = 1; $i -le 3; $i++) {
+    try {
+      Invoke-WebRequest -Uri ($c.url + '/api/backup') -Headers @{ 'x-backup-key' = $key; 'x-backup-from' = $env:COMPUTERNAME } `
+        -OutFile $tmp -UseBasicParsing -TimeoutSec 180
+      $info = Get-Item -LiteralPath $tmp
+      $head = [IO.File]::ReadAllBytes($tmp)[0..1]
+      if ($info.Length -lt 100 -or $head[0] -ne 0x50 -or $head[1] -ne 0x4B) { throw '받은 파일이 백업 ZIP이 아닙니다.' }
+      if (-not (Test-Path -LiteralPath $c.folder)) { throw ('공용폴더에 접근할 수 없습니다: ' + $c.folder) }
+      Copy-Item -LiteralPath $tmp -Destination (Join-Path $c.folder $name) -Force
+      Remove-Item -LiteralPath $tmp -Force
+      $cut = (Get-Date).AddDays(-[int]$c.keepDays)
+      $old = Get-ChildItem -LiteralPath $c.folder -File | Where-Object { $_.Name -like ('*' + $FilePart) -and $_.LastWriteTime -lt $cut }
+      foreach ($f in $old) { Remove-Item -LiteralPath $f.FullName -Force }
+      Write-Log $c.folder ('성공: {0} ({1:N0} KB){2}' -f $name, ($info.Length / 1KB), $(if ($old) { ', 오래된 백업 ' + @($old).Count + '개 삭제' } else { '' }))
+      return $true
+    } catch {
+      $msg = $_.Exception.Message
+      if ($msg -match '401') { $msg = '백업 키가 맞지 않습니다. 자동백업_등록.bat을 다시 실행해 키를 넣어 주세요.' }
+      elseif ($msg -match '503') { $msg = '사이트에 BACKUP_KEY가 설정되지 않았습니다. Vercel 환경 변수를 확인하세요.' }
+      Write-Log $c.folder ('실패({0}/3): {1}' -f $i, $msg)
+      if ($i -lt 3) { Start-Sleep -Seconds 300 }
+    }
+  }
+  return $false
+}
+
+function Install-Backup {
+  New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
+  $old = $null; if (Test-Path $CfgPath) { $old = Read-Config }
+  Write-Host ''
+  Write-Host '=== 시정조치 현황판 자동 백업 등록 ===' -ForegroundColor Cyan
+  Write-Host ''
+
+  $url = Read-Host ('1) 사이트 주소 [그냥 Enter = ' + $DefaultUrl + ']')
+  if (-not $url) { $url = $DefaultUrl }
+  $url = $url.Trim().TrimEnd('/')
+
+  $sec = Read-Host '2) 백업 키를 붙여넣고 Enter (Vercel 환경 변수 BACKUP_KEY 값, 화면에는 * 로 보임)' -AsSecureString
+  if ($sec.Length -gt 0) { $keyEnc = ConvertFrom-SecureString $sec }
+  elseif ($old) { $keyEnc = $old.key; Write-Host '   기존 키를 그대로 씁니다.' }
+  else { throw '백업 키가 없습니다.' }
+
+  Write-Host '3) 잠시 뒤 뜨는 창에서 백업을 저장할 공용폴더를 고르세요. (창이 안 보이면 작업 표시줄 확인)'
+  Add-Type -AssemblyName System.Windows.Forms
+  $owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
+  $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+  $dlg.Description = '백업 파일을 저장할 공용폴더를 고르세요 (네트워크 > 172.19.1.97 또는 Z: 드라이브)'
+  $dlg.ShowNewFolderButton = $true
+  if ($old -and $old.folder) { $dlg.SelectedPath = $old.folder }
+  $folder = $null
+  if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { $folder = $dlg.SelectedPath }
+  $owner.Dispose()
+  if (-not $folder) { $folder = Read-Host '   폴더 경로를 직접 입력하세요 (예: \\172.19.1.97\tpm\...\시정조치 백업)' }
+  $folder = $folder.Trim().Trim('"')
+  if (-not (Test-Path -LiteralPath $folder)) {
+    $yn = Read-Host ('   폴더가 없습니다. 새로 만들까요? (Y/N) ' + $folder)
+    if ($yn -match '^[Yy]') { New-Item -ItemType Directory -Force -Path $folder | Out-Null } else { throw '폴더가 없어 중단합니다.' }
+  }
+  $probe = Join-Path $folder ('.write-test-' + [guid]::NewGuid().ToString('N') + '.tmp')
+  try { Set-Content -LiteralPath $probe -Value 'ok'; Remove-Item -LiteralPath $probe -Force }
+  catch { throw ('이 폴더에 파일을 만들 권한이 없습니다: ' + $folder) }
+  Write-Host ('   저장 폴더: ' + $folder)
+
+  $time = Read-Host '4) 백업 시간 (24시간, 예: 18:00) [그냥 Enter = 18:00]'
+  if (-not $time) { $time = '18:00' }
+  if ($time -notmatch '^\d{1,2}:\d{2}$') { throw '시간 형식이 맞지 않습니다. 예: 18:00' }
+  $at = [datetime]::ParseExact($time, 'H:mm', $null)
+
+  $mode = Read-Host '5) 언제 할까요? 1 = 매일, 2 = 평일(월~금)만 [그냥 Enter = 1]'
+  $weekdays = ($mode -eq '2')
+
+  $keep = Read-Host '6) 보관 기간(일) - 이보다 오래된 백업은 자동 삭제 [그냥 Enter = 90]'
+  if (-not $keep) { $keep = 90 }
+  $keep = [int]$keep
+
+  $cfg = [ordered]@{ url = $url; key = $keyEnc; folder = $folder; time = $time; weekdays = $weekdays; keepDays = $keep }
+  ($cfg | ConvertTo-Json) | Set-Content -Path $CfgPath -Encoding UTF8
+  $ps = Join-Path $AppDir 'safety-backup.ps1'
+  if ($PSCommandPath -ne $ps) { Copy-Item -LiteralPath $PSCommandPath -Destination $ps -Force }
+
+  $arg = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $ps + '" -Run'
+  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
+  if ($weekdays) { $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At $at }
+  else { $trigger = New-ScheduledTaskTrigger -Daily -At $at }
+  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 40) -MultipleInstances IgnoreNew
+  $principal = New-ScheduledTaskPrincipal -UserId ($env:USERDOMAIN + '\' + $env:USERNAME) -LogonType Interactive -RunLevel Limited
+  Register-ScheduledTask -TaskName $TaskName -Description '자체안전점검 시정조치 현황판 자동 백업 (공용폴더 저장)' `
+    -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
+
+  Write-Host ''
+  Write-Host ('등록 완료: ' + $(if ($weekdays) { '평일' } else { '매일' }) + ' ' + $time + ', 보관 ' + $keep + '일') -ForegroundColor Green
+  Write-Host '지금 시험 백업을 1회 실행합니다...'
+  if (Invoke-Backup) {
+    Write-Host '시험 백업 성공! 공용폴더를 엽니다.' -ForegroundColor Green
+    Start-Process explorer.exe -ArgumentList ('"' + $folder + '"')
+  } else {
+    Write-Host '시험 백업 실패. 아래 기록을 확인하세요.' -ForegroundColor Red
+    Get-Content -Path $LocalLog -Encoding UTF8 -Tail 3
+  }
+}
+
+function Uninstall-Backup {
+  try { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction Stop; Write-Host '예약 작업을 삭제했습니다.' }
+  catch { Write-Host '등록된 예약 작업이 없습니다.' }
+  if (Test-Path $AppDir) { Remove-Item -LiteralPath $AppDir -Recurse -Force; Write-Host '설정(백업 키 포함)을 삭제했습니다.' }
+  Write-Host '공용폴더에 이미 저장된 백업 파일은 그대로 남아 있습니다.'
+}
+
+try {
+  if ($Install) { Install-Backup }
+  elseif ($Uninstall) { Uninstall-Backup }
+  elseif ($Run) { if (Invoke-Backup) { exit 0 } else { exit 1 } }
+  else { Write-Host '사용법: 자동백업_등록.bat / 자동백업_해제.bat 을 더블클릭하세요.' }
+} catch {
+  Write-Host ('오류: ' + $_.Exception.Message) -ForegroundColor Red
+  if ($Run) { Write-Log $null ('오류: ' + $_.Exception.Message); exit 1 }
+}
