@@ -179,6 +179,30 @@ dialog::backdrop{background:rgba(10,16,24,.55)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;box-shadow:var(--shadow);z-index:50}
 .settings textarea{width:100%;min-height:300px;font-family:var(--f-body);line-height:1.7}
 .ro .editonly{display:none!important}
+/* 출력 (인쇄용 양식) */
+#printArea{display:none}
+@media print{
+  @page{size:A4 portrait;margin:10mm}
+  :root{padding:0!important}
+  html,body{background:#fff!important}
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block!important}
+}
+#printArea{color:#000;font-family:"Malgun Gothic","맑은 고딕","IBM Plex Sans KR",sans-serif;font-size:11pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#printArea .ph{display:flex;justify-content:space-between;align-items:center;gap:8mm}
+#printArea .pt{font-weight:700;font-size:15pt}
+#printArea .plogo{height:9mm;width:auto;background:none;padding:0}
+#printArea .pbar{height:2mm;background:#a6a6a6;margin:2mm 0 4mm;position:relative}
+#printArea .pbar i{position:absolute;left:0;top:0;bottom:0;width:32%;background:#404040}
+#printArea table{width:100%;border-collapse:collapse;margin:0 0 3mm;table-layout:fixed}
+#printArea td{border:1px solid #000;padding:2mm 3mm;vertical-align:middle;white-space:pre-line;overflow-wrap:anywhere;color:#000;background:#fff;font-size:11pt}
+#printArea td.pk{background:#f2f2f2;font-weight:700;text-align:center}
+#printArea td.plab{text-align:center;font-weight:700}
+#printArea td.pmuted{color:#999}
+#printArea tr.pimg td{height:105mm;text-align:center;padding:2mm}
+#printArea tr.pimg img{max-width:100%;max-height:100mm;object-fit:contain;display:inline-block}
+#printArea .pfoot{text-align:right;font-size:9pt;color:#555}
+
 /* 외부작업 · 등록일 */
 .ext{display:inline-flex;align-items:center;gap:6px;justify-self:end;border:1px solid var(--line-strong);background:var(--surface);border-radius:7px;padding:5px 9px;font-size:12px;font-weight:700;color:var(--ink-2);white-space:nowrap}
 .ext input{width:15px;height:15px;margin:0;pointer-events:none;accent-color:var(--ext)}
@@ -357,6 +381,7 @@ label.btn{cursor:pointer}
     <div class="sheet-f">
       <span class="who" id="sWho"></span>
       <div class="btns">
+        <button class="btn" type="button" id="btnPrint" title="이 시정요구를 점검 양식(A4)으로 인쇄합니다">출력</button>
         <span class="confirm" id="delConfirm" hidden>삭제할까요? <button class="btn danger" type="button" id="delYes">삭제</button><button class="btn" type="button" id="delNo">취소</button></span>
         <button class="btn danger editonly" type="button" id="btnDel">삭제</button>
         <button class="btn" type="button" data-close>닫기</button>
@@ -405,6 +430,7 @@ label.btn{cursor:pointer}
   </form>
 </dialog>
 
+<div id="printArea" aria-hidden="true"></div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="vendor/jszip.min.js"></script>
@@ -986,9 +1012,9 @@ async function imgData(url, png){
   }catch{ return null; }
 }
 const bulletText=t=>String(t||"").split("\n").map(l=>l.trim()).filter(Boolean).map(l=>/^[○●•◦\-※]/.test(l)?l:"○ "+l).join("\n");
-async function exportDonePpt(){
+async function exportDonePpt(only){
   const parts=allParts();
-  const rows=state.items.filter(i=>inScope(i) && statusMatch(i)).sort((a,b)=>sortCmp(a,b) || (parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.round).localeCompare(String(b.round)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true}));
+  const rows= only? [only] : state.items.filter(i=>inScope(i) && statusMatch(i)).sort((a,b)=>sortCmp(a,b) || (parts.indexOf(a.part)-parts.indexOf(b.part)) || String(a.round).localeCompare(String(b.round)) || String(a.no).localeCompare(String(b.no),"ko",{numeric:true}));
   if(!rows.length){ toast("지금 조건에 해당하는 시정요구가 없습니다"); return; }
   const btn=$("#btnPpt"), label=btn.textContent; btn.disabled=true;
   try{
@@ -1002,6 +1028,7 @@ async function exportDonePpt(){
     const scope = partSet.length===1? partSet[0] : (state.filter.part||"전체 파트");
     const d=new Date(), dateStr=`${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일`;
     // 표지
+    if(!only){
     const c=pptx.addSlide();
     c.addText("Strictly Private & Confidential",{x:4.0,y:0.35,w:3.9,h:0.3,align:"right",fontFace:"Times New Roman",italic:true,bold:true,color:"C00000",fontSize:11});
     c.addText([{text:"자체안전점검 재해분석 및 방지대책",options:{breakLine:true}},{text:`(${scope})`}],{x:0.5,y:3.6,w:PW-1,h:1.4,align:"center",valign:"middle",fontFace:F,bold:true,color:"0070C0",fontSize:26});
@@ -1009,6 +1036,7 @@ async function exportDonePpt(){
     c.addText(`총 ${rows.length}건 · 완료 ${cnt.done} · 조치중 ${cnt.doing} · 미조치 ${cnt.open}`+(state.filter.ext?" · 외부작업":"")+(state.filter.round? ` · 점검월 ${state.filter.round.replace("-","년 ")}월`:""),{x:0.5,y:5.05,w:PW-1,h:0.4,align:"center",fontFace:F,color:"595959",fontSize:13});
     c.addText([{text:"한솔제지/장항공장",options:{breakLine:true}},{text:dateStr}],{x:3.4,y:7.2,w:4.5,h:1.0,align:"right",fontFace:F,bold:true,color:"1F2937",fontSize:17,charSpacing:2});
     if(logo){ const h=0.45, w=h*logo.w/logo.h; c.addImage({data:logo.data,x:0.45,y:10.85,w,h}); }
+    }
     // 건별 슬라이드
     const B={type:"solid",pt:1,color:"000000"};
     const cell=(t,o={})=>({text:t,options:Object.assign({border:[B,B,B,B],fontFace:F,fontSize:12,valign:"middle",margin:0.08},o)});
@@ -1039,14 +1067,15 @@ async function exportDonePpt(){
     btn.textContent="파일 저장 중…";
     const buf=await pptx.write({outputType:"arraybuffer"});
     const stl=({"":"전체",open:"미조치",doing:"조치중",done:"완료",over:"기한초과"})[state.filter.status||""]+(state.filter.ext?"_외부작업":"");
-    const name=`자체안전점검_${stl}_${(state.filter.part||scope).replace(/[\\/:*?"<>|\s]/g,"")}_${state.filter.round||"전체"}.pptx`;
+    let name=`자체안전점검_${stl}_${(state.filter.part||scope).replace(/[\\/:*?"<>|\s]/g,"")}_${state.filter.round||"전체"}.pptx`;
+    if(only) name=`자체안전점검_${(only.part||"").replace(/[\\/:*?"<>|\s]/g,"")}_${(only.no||"시정요구").replace(/[\\/:*?"<>|\s]/g,"")}.pptx`;
     await downloads.save({filename:name, data:new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"})});
-    toast(`${rows.length}건을 PPT로 만들었습니다`);
+    toast(only? "PPT로 받았습니다" : `${rows.length}건을 PPT로 만들었습니다`);
   }catch(e){
     if(!["declined","cancelled","canceled","aborted"].includes(e?.code)) toast("PPT를 만들지 못했습니다: "+(e?.message||e?.code||e));
   }finally{ btn.disabled=false; btn.textContent=label; }
 }
-$("#btnPpt").addEventListener("click",exportDonePpt);
+$("#btnPpt").addEventListener("click",()=>exportDonePpt());
 
 /* ---------- 사진 일괄 등록 ---------- */
 const dlgBulk=$("#dlgBulk"); let bulk=[];
@@ -1242,6 +1271,45 @@ async function exportExternalXlsx(){
   }catch(e){ if(!["declined","cancelled","canceled","aborted"].includes(e?.code)) toast("엑셀을 저장하지 못했습니다: "+(e?.message||e?.code||e)); }
 }
 $("#btnXlsx").addEventListener("click",exportExternalXlsx);
+
+/* ---------- 상세 화면 출력 ---------- */
+function sheetData(){
+  const d=state.draft||{};
+  return {id:state.editing, part:$("#sPart").value, round:$("#sRound").value.trim(), status:$("#sStatus").value, due:$("#sDue").value||"",
+    owner:$("#sOwner").value.trim(), doneAt:$("#sDoneAt").value||"", external:$("#sExt").checked, no:$("#sNo").value.trim(),
+    title:$("#sTitle").value.trim(), target:$("#sTarget").value.trim(), issue:$("#sIssue").value.trim(), action:$("#sAction").value.trim(),
+    beforeId:d.beforeId||null, afterId:d.afterId||null, createdAt:d.createdAt, updatedAt:d.updatedAt};
+}
+function buildPrintArea(it){
+  const pa=$("#printArea"); pa.replaceChildren();
+  const logoSrc=document.querySelector(".logo")?.src;
+  const td=(text,cls,attrs={})=>el("td",Object.assign({class:cls||""},attrs),document.createTextNode(text||""));
+  const tbl=(cols,...rows)=>el("table",{}, el("colgroup",{},...cols.map(w=>el("col",{style:`width:${w}`}))), el("tbody",{},...rows));
+  const pic=id=>{ const c=el("td"); if(id) c.append(el("img",{src:blobUrl(id),alt:""})); else { c.className="pmuted"; c.textContent="사진 없음"; } return c; };
+  const foot=["상태 "+(STATUS[it.status]||it.status), it.external&&"외부작업", regDate(it)&&("등록일 "+regDate(it)),
+    it.due&&it.status!=="done"&&("조치기한 "+it.due), it.doneAt&&it.status==="done"&&("완료일 "+it.doneAt), it.owner&&("담당 "+it.owner), it.round&&("점검월 "+it.round)].filter(Boolean).join("  ·  ");
+  pa.append(
+    el("div",{class:"ph"}, el("div",{class:"pt",text:`■ 자체안전점검_재해분석 및 방지대책 (${it.part||"-"})`}), logoSrc? el("img",{class:"plogo",src:logoSrc,alt:"Hansol"}):null),
+    el("div",{class:"pbar"}, el("i")),
+    tbl(["22%","78%"], el("tr",{}, td(it.no,"pk"), td(it.title,"",{style:"font-weight:700"}))),
+    tbl(["100%"], el("tr",{}, td("대   상 – "+(it.target||""),"pk",{style:"text-align:left"}))),
+    tbl(["18%","82%"], el("tr",{style:"height:32mm"}, td("현황\n및\n문제점","plab"), td(bulletText(it.issue)))),
+    tbl(["18%","82%"], el("tr",{style:"height:26mm"}, td("개선\n결과","plab"), td(it.action? bulletText(it.action) : "(조치 전)", it.action?"":"pmuted"))),
+    tbl(["50%","50%"], el("tr",{}, td("개선 결과 내용","pk",{colspan:"2"})), el("tr",{}, td("개선 전","plab"), td("개선 후","plab")), el("tr",{class:"pimg"}, pic(it.beforeId), pic(it.afterId))),
+    el("div",{class:"pfoot",text:foot}));
+  return pa;
+}
+async function waitImages(root, ms=8000){
+  const imgs=[...root.querySelectorAll("img")];
+  await Promise.race([Promise.all(imgs.map(i=>i.complete? 0 : new Promise(r=>{ i.addEventListener("load",r,{once:true}); i.addEventListener("error",r,{once:true}); }))), new Promise(r=>setTimeout(r,ms))]);
+}
+async function printSheet(){
+  const b=$("#btnPrint"), label=b.textContent; b.disabled=true; b.textContent="준비 중…";
+  try{ const pa=buildPrintArea(sheetData()); await waitImages(pa); window.print(); }
+  finally{ b.disabled=false; b.textContent=label; }
+}
+window.addEventListener("afterprint",()=>$("#printArea").replaceChildren());
+$("#btnPrint").addEventListener("click",printSheet);
 
 /* ---------- filters ---------- */
 $("#fRound").addEventListener("change",e=>{state.filter.round=e.target.value;render();});
