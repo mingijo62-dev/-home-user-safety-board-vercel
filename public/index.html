@@ -44,7 +44,7 @@ button{cursor:pointer}
 /* header */
 .top{background:var(--surface);border-bottom:1px solid var(--line)}
 .top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding-block:18px}
-.brand{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 320px}
+.brand{display:flex;align-items:center;gap:12px;min-width:0;flex:1 0 auto;max-width:100%}
 .mark{width:38px;height:38px;flex:none;border-radius:8px;background:var(--accent);display:grid;place-items:center}
 .mark svg{width:22px;height:22px}
 .logo{height:30px;width:auto;flex:none;display:block;box-sizing:content-box;padding:4px 6px;background:#fff;border-radius:6px}
@@ -460,7 +460,7 @@ label.btn{cursor:pointer}
         <li>안내에 따라 <b>백업 키</b>를 붙여넣고, <b>공용폴더</b>를 고르고, <b>시간·보관 기간</b>을 정합니다.</li>
         <li>등록이 끝나면 시험 백업이 한 번 실행되어 공용폴더에 파일이 생깁니다.</li>
       </ol>
-      <div class="bk-row"><a class="btn" href="backup-pc/safety-backup-setup.zip" download>설치 파일 받기 (ZIP)</a><span class="who">중지하려면 압축 푼 폴더의 자동백업_해제.bat을 더블클릭</span></div>
+      <div class="bk-row"><a class="btn" href="backup-pc/safety-backup-setup.zip" download>설치 파일 받기 (ZIP)</a><span class="who">지금 바로 넣으려면 <b>지금_백업하기.bat</b> · 중지하려면 <b>자동백업_해제.bat</b></span></div>
     </div>
     <div class="bk-sec">
       <h4>백업에서 되살리기</h4>
