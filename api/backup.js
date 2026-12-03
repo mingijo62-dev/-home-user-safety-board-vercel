@@ -9,7 +9,7 @@ const STATUS = { open: '미조치', doing: '조치중', done: '완료' };
 const kstNow = () => new Date(Date.now() + 9 * 3600e3);
 const kstDate = iso => { const d = new Date(iso); return isNaN(d) ? '' : new Date(d.getTime() + 9 * 3600e3).toISOString().slice(0, 10); };
 
-function checkKey(req) {
+export function checkKey(req) {
   const want = envLike('BACKUP_KEY');
   if (!want) throw new HttpError(503, 'BACKUP_KEY 환경변수가 없습니다. Vercel 프로젝트의 환경 변수에 BACKUP_KEY를 추가하고 다시 배포하세요.');
   const got = req.headers.get('x-backup-key') || '';
@@ -36,14 +36,16 @@ export const GET = handle(async req => {
       i.external ? 'Y' : '', i.owner, i.due, i.doneAt, kstDate(i.createdAt || i.updatedAt), i.beforeId || '', i.afterId || '']),
   });
 
+  const zdate = new Date(Date.now() + 9 * 3600e3); // ZIP 안 파일 시각을 한국 시간으로 (ZIP은 시간대 정보가 없음)
   const zip = new JSZip();
-  zip.file('data.json', JSON.stringify({ app: 'safety-correction-board', version: 1, exportedAt: new Date().toISOString(), parts, count: items.length, items }, null, 1));
-  zip.file(`시정요구_전체_${stamp.slice(0, 10)}.xlsx`, xlsx);
+  zip.file('data.json', JSON.stringify({ app: 'safety-correction-board', version: 1, exportedAt: new Date().toISOString(), parts, count: items.length, items }, null, 1), { date: zdate });
+  zip.file(`시정요구_전체_${stamp.slice(0, 10)}.xlsx`, xlsx, { date: zdate });
   zip.file('읽어주세요.txt',
     `자체안전점검 시정조치 현황판 백업 (${stamp} 기준, ${items.length}건)\r\n\r\n` +
     `- 시정요구_전체_*.xlsx : 엑셀로 바로 볼 수 있는 정리본\r\n` +
     `- data.json : 사이트의 [백업] > [되살리기]에 이 ZIP 파일을 그대로 올리면 지워진 건을 다시 추가합니다\r\n` +
-    `- 사진은 사이트 사진 저장소에 그대로 남아 있으며, 되살리면 다시 연결됩니다\r\n`);
+    `- 사진은 사이트 사진 저장소에 그대로 남아 있으며, 되살리면 다시 연결됩니다\r\n` +
+    `- 같은 폴더의 *_시정조치_백업.pptx : 사진이 들어간 점검 양식 PPT (사이트 [PPT 다운로드]와 같은 모양)\r\n`, { date: zdate });
   const body = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
 
   const who = (req.headers.get('x-backup-from') || '').slice(0, 60);

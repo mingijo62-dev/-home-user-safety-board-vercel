@@ -11,6 +11,7 @@ $CfgPath    = Join-Path $AppDir 'config.json'
 $LocalLog   = Join-Path $AppDir 'backup-log.txt'
 $TaskName   = 'SafetyBoardBackup'
 $FilePart   = '_시정조치_백업.zip'
+$PptPart    = '_시정조치_백업.pptx'
 
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
@@ -34,6 +35,29 @@ function Get-PlainKey($Enc) {
   try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
 }
 
+function Save-Ppt($c, $key) {
+  $pname = (Get-Date -Format 'yyyy-MM-dd') + $PptPart
+  $ptmp  = Join-Path $env:TEMP $pname
+  for ($i = 1; $i -le 2; $i++) {
+    try {
+      $res = Invoke-RestMethod -Uri ($c.url + '/api/backup-ppt') -Headers @{ 'x-backup-key' = $key; 'x-backup-from' = $env:COMPUTERNAME } -TimeoutSec 300
+      if (-not $res.url) { throw 'PPT 주소를 받지 못했습니다.' }
+      Invoke-WebRequest -Uri $res.url -OutFile $ptmp -UseBasicParsing -TimeoutSec 900
+      $info = Get-Item -LiteralPath $ptmp
+      $head = [IO.File]::ReadAllBytes($ptmp)[0..1]
+      if ($info.Length -lt 1000 -or $head[0] -ne 0x50 -or $head[1] -ne 0x4B) { throw '받은 파일이 PPT가 아닙니다.' }
+      Copy-Item -LiteralPath $ptmp -Destination (Join-Path $c.folder $pname) -Force
+      Remove-Item -LiteralPath $ptmp -Force
+      $miss = $(if ($res.missingPhotos -gt 0) { ', 사진 ' + $res.missingPhotos + '장 누락' } else { '' })
+      Write-Log $c.folder ('PPT 저장: {0} ({1:N1} MB, {2}건, 사진 {3}장{4})' -f $pname, ($info.Length / 1MB), $res.count, $res.photos, $miss)
+      return
+    } catch {
+      Write-Log $c.folder ('PPT 실패({0}/2, ZIP 백업은 저장됨): {1}' -f $i, $_.Exception.Message)
+      if ($i -lt 2) { Start-Sleep -Seconds 120 }
+    }
+  }
+}
+
 function Invoke-Backup {
   $c = Read-Config
   $key  = Get-PlainKey $c.key
@@ -50,9 +74,10 @@ function Invoke-Backup {
       Copy-Item -LiteralPath $tmp -Destination (Join-Path $c.folder $name) -Force
       Remove-Item -LiteralPath $tmp -Force
       $cut = (Get-Date).AddDays(-[int]$c.keepDays)
-      $old = Get-ChildItem -LiteralPath $c.folder -File | Where-Object { $_.Name -like ('*' + $FilePart) -and $_.LastWriteTime -lt $cut }
+      $old = Get-ChildItem -LiteralPath $c.folder -File | Where-Object { ($_.Name -like ('*' + $FilePart) -or $_.Name -like ('*' + $PptPart)) -and $_.LastWriteTime -lt $cut }
       foreach ($f in $old) { Remove-Item -LiteralPath $f.FullName -Force }
       Write-Log $c.folder ('성공: {0} ({1:N0} KB){2}' -f $name, ($info.Length / 1KB), $(if ($old) { ', 오래된 백업 ' + @($old).Count + '개 삭제' } else { '' }))
+      if ($c.makePpt -ne $false) { Save-Ppt $c $key }
       return $true
     } catch {
       $msg = $_.Exception.Message
@@ -91,7 +116,12 @@ function Install-Backup {
   $folder = $null
   if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { $folder = $dlg.SelectedPath }
   $owner.Dispose()
-  if (-not $folder) { $folder = Read-Host '   폴더 경로를 직접 입력하세요 (예: \\172.19.1.97\tpm\...\시정조치 백업)' }
+  if (-not $folder) {
+    $hint = $(if ($old -and $old.folder) { ' [그냥 Enter = 기존 폴더 ' + $old.folder + ']' } else { '' })
+    $folder = Read-Host ('   폴더 경로를 직접 입력하세요 (예: \\172.19.1.97\tpm\...\시정조치 백업)' + $hint)
+    if (-not $folder -and $old -and $old.folder) { $folder = $old.folder }
+  }
+  if (-not $folder) { throw '폴더를 정하지 않아 중단합니다.' }
   $folder = $folder.Trim().Trim('"')
   if (-not (Test-Path -LiteralPath $folder)) {
     $yn = Read-Host ('   폴더가 없습니다. 새로 만들까요? (Y/N) ' + $folder)
@@ -102,19 +132,28 @@ function Install-Backup {
   catch { throw ('이 폴더에 파일을 만들 권한이 없습니다: ' + $folder) }
   Write-Host ('   저장 폴더: ' + $folder)
 
-  $time = Read-Host '4) 백업 시간 (24시간, 예: 18:00) [그냥 Enter = 18:00]'
-  if (-not $time) { $time = '18:00' }
+  $dTime = $(if ($old -and $old.time) { $old.time } else { '18:00' })
+  $time = Read-Host ('4) 백업 시간 (24시간, 예: 18:00) [그냥 Enter = ' + $dTime + ']')
+  if (-not $time) { $time = $dTime }
   if ($time -notmatch '^\d{1,2}:\d{2}$') { throw '시간 형식이 맞지 않습니다. 예: 18:00' }
   $at = [datetime]::ParseExact($time, 'H:mm', $null)
 
-  $mode = Read-Host '5) 언제 할까요? 1 = 매일, 2 = 평일(월~금)만 [그냥 Enter = 1]'
+  $dMode = $(if ($old -and $old.weekdays) { '2' } else { '1' })
+  $mode = Read-Host ('5) 언제 할까요? 1 = 매일, 2 = 평일(월~금)만 [그냥 Enter = ' + $dMode + ']')
+  if (-not $mode) { $mode = $dMode }
   $weekdays = ($mode -eq '2')
 
-  $keep = Read-Host '6) 보관 기간(일) - 이보다 오래된 백업은 자동 삭제 [그냥 Enter = 90]'
-  if (-not $keep) { $keep = 90 }
+  $dKeep = $(if ($old -and $old.keepDays) { $old.keepDays } else { 90 })
+  $keep = Read-Host ('6) 보관 기간(일) - 이보다 오래된 백업은 자동 삭제 [그냥 Enter = ' + $dKeep + ']')
+  if (-not $keep) { $keep = $dKeep }
   $keep = [int]$keep
 
-  $cfg = [ordered]@{ url = $url; key = $keyEnc; folder = $folder; time = $time; weekdays = $weekdays; keepDays = $keep }
+  $dPpt = $(if ($old -and $old.makePpt -eq $false) { '2' } else { '1' })
+  $pp = Read-Host ('7) 사진이 들어간 점검 양식 PPT도 함께 저장할까요? 1 = 예, 2 = 아니오 (엑셀 ZIP만) [그냥 Enter = ' + $dPpt + ']')
+  if (-not $pp) { $pp = $dPpt }
+  $makePpt = ($pp -ne '2')
+
+  $cfg = [ordered]@{ url = $url; key = $keyEnc; folder = $folder; time = $time; weekdays = $weekdays; keepDays = $keep; makePpt = $makePpt }
   ($cfg | ConvertTo-Json) | Set-Content -Path $CfgPath -Encoding UTF8
   $ps = Join-Path $AppDir 'safety-backup.ps1'
   if ($PSCommandPath -ne $ps) { Copy-Item -LiteralPath $PSCommandPath -Destination $ps -Force }
@@ -124,13 +163,14 @@ function Install-Backup {
   if ($weekdays) { $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At $at }
   else { $trigger = New-ScheduledTaskTrigger -Daily -At $at }
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-    -ExecutionTimeLimit (New-TimeSpan -Minutes 40) -MultipleInstances IgnoreNew
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 60) -MultipleInstances IgnoreNew
   $principal = New-ScheduledTaskPrincipal -UserId ($env:USERDOMAIN + '\' + $env:USERNAME) -LogonType Interactive -RunLevel Limited
   Register-ScheduledTask -TaskName $TaskName -Description '자체안전점검 시정조치 현황판 자동 백업 (공용폴더 저장)' `
     -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
 
   Write-Host ''
-  Write-Host ('등록 완료: ' + $(if ($weekdays) { '평일' } else { '매일' }) + ' ' + $time + ', 보관 ' + $keep + '일') -ForegroundColor Green
+  Write-Host ('등록 완료: ' + $(if ($weekdays) { '평일' } else { '매일' }) + ' ' + $time + ', 보관 ' + $keep + '일' + $(if ($makePpt) { ', PPT 포함' } else { '' })) -ForegroundColor Green
+  if ($makePpt) { Write-Host '(PPT는 사진이 많아 만드는 데 1~2분 걸릴 수 있습니다)' }
   Write-Host '지금 시험 백업을 1회 실행합니다...'
   if (Invoke-Backup) {
     Write-Host '시험 백업 성공! 공용폴더를 엽니다.' -ForegroundColor Green
