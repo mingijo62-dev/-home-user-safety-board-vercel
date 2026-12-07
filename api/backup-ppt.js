@@ -8,6 +8,7 @@ import { buildPpt } from './_ppt.js';
 
 const MAX_PX = 1000;          // PPT에 넣는 사진의 긴 변 (용량 절약, A4 반쪽 크기에 충분)
 const CONCURRENCY = 8;
+const WEEK_MS = 7 * 864e5;
 
 async function loadPhoto(url) {
   try {
@@ -29,9 +30,17 @@ async function mapLimit(list, n, fn) {
 
 export const GET = handle(async req => {
   checkKey(req);
+  await init();
+
+  // 주 1회만: 마지막 PPT 백업 후 7일이 안 됐으면 건너뜀 (사진 저장소 사용량 절약). ?force=1 이면 무조건 생성
+  const lastRow = (await sql`select value from sb_settings where key = 'lastPptBackup'`)[0]?.value;
+  const force = new URL(req.url).searchParams.get('force') === '1';
+  if (!force && lastRow?.at && Date.now() - Date.parse(lastRow.at) < WEEK_MS - 12 * 3600e3) {
+    return json({ skipped: true, last: lastRow.at, next: new Date(Date.parse(lastRow.at) + WEEK_MS).toISOString() });
+  }
+
   const token = envLike('BLOB_READ_WRITE_TOKEN');
   if (!token) throw new HttpError(500, 'BLOB_READ_WRITE_TOKEN 환경변수가 없습니다.');
-  await init();
 
   // 지난번 백업 PPT 정리 (하루 지난 것)
   try {
@@ -63,5 +72,7 @@ export const GET = handle(async req => {
   const blob = await put(`backups/backup-${day}.pptx`, pptBuf, { access: 'public', addRandomSuffix: true, token,
     contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
   const missing = urls.filter(u => !photos.get(u)).length;
+  await sql`insert into sb_settings (key, value) values ('lastPptBackup', ${JSON.stringify({ at: new Date().toISOString(), count: items.length })}::jsonb)
+            on conflict (key) do update set value = excluded.value`;
   return json({ url: blob.url, size: pptBuf.length, count: items.length, photos: urls.length - missing, missingPhotos: missing });
 });

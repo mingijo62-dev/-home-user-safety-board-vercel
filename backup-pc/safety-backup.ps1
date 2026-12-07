@@ -41,6 +41,11 @@ function Save-Ppt($c, $key) {
   for ($i = 1; $i -le 2; $i++) {
     try {
       $res = Invoke-RestMethod -Uri ($c.url + '/api/backup-ppt') -Headers @{ 'x-backup-key' = $key; 'x-backup-from' = $env:COMPUTERNAME } -TimeoutSec 300
+      if ($res.skipped) {
+        $nx = ''; try { $nx = ([datetime]$res.next).ToString('yyyy-MM-dd') } catch {}
+        Write-Log $c.folder ('PPT 건너뜀: 주 1회만 저장 (다음 PPT 백업 ' + $nx + ' 이후)')
+        return
+      }
       if (-not $res.url) { throw 'PPT 주소를 받지 못했습니다.' }
       Invoke-WebRequest -Uri $res.url -OutFile $ptmp -UseBasicParsing -TimeoutSec 900
       $info = Get-Item -LiteralPath $ptmp
