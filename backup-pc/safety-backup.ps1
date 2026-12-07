@@ -143,10 +143,13 @@ function Install-Backup {
   if ($time -notmatch '^\d{1,2}:\d{2}$') { throw '시간 형식이 맞지 않습니다. 예: 18:00' }
   $at = [datetime]::ParseExact($time, 'H:mm', $null)
 
-  $dMode = $(if ($old -and $old.weekdays) { '2' } else { '1' })
-  $mode = Read-Host ('5) 언제 할까요? 1 = 매일, 2 = 평일(월~금)만 [그냥 Enter = ' + $dMode + ']')
+  # 기존 설정에 schedule이 없으면(예전 등록) 기본값은 매주 금요일
+  $dMode = $(if ($old -and $old.schedule -eq 'daily') { '1' } elseif ($old -and $old.schedule -eq 'weekdays') { '2' } else { '3' })
+  $mode = Read-Host ('5) 언제 할까요? 1 = 매일, 2 = 평일(월~금), 3 = 매주 금요일 [그냥 Enter = ' + $dMode + ']')
   if (-not $mode) { $mode = $dMode }
-  $weekdays = ($mode -eq '2')
+  $schedule = $(if ($mode -eq '1') { 'daily' } elseif ($mode -eq '2') { 'weekdays' } else { 'friday' })
+  $weekdays = ($schedule -eq 'weekdays')
+  $schedText = @{ daily = '매일'; weekdays = '평일(월~금)'; friday = '매주 금요일' }[$schedule]
 
   $dKeep = $(if ($old -and $old.keepDays) { $old.keepDays } else { 90 })
   $keep = Read-Host ('6) 보관 기간(일) - 이보다 오래된 백업은 자동 삭제 [그냥 Enter = ' + $dKeep + ']')
@@ -158,14 +161,15 @@ function Install-Backup {
   if (-not $pp) { $pp = $dPpt }
   $makePpt = ($pp -ne '2')
 
-  $cfg = [ordered]@{ url = $url; key = $keyEnc; folder = $folder; time = $time; weekdays = $weekdays; keepDays = $keep; makePpt = $makePpt }
+  $cfg = [ordered]@{ url = $url; key = $keyEnc; folder = $folder; time = $time; schedule = $schedule; weekdays = $weekdays; keepDays = $keep; makePpt = $makePpt }
   ($cfg | ConvertTo-Json) | Set-Content -Path $CfgPath -Encoding UTF8
   $ps = Join-Path $AppDir 'safety-backup.ps1'
   if ($PSCommandPath -ne $ps) { Copy-Item -LiteralPath $PSCommandPath -Destination $ps -Force }
 
   $arg = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $ps + '" -Run'
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
-  if ($weekdays) { $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At $at }
+  if ($schedule -eq 'friday') { $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Friday -At $at }
+  elseif ($weekdays) { $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At $at }
   else { $trigger = New-ScheduledTaskTrigger -Daily -At $at }
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 60) -MultipleInstances IgnoreNew
@@ -174,7 +178,7 @@ function Install-Backup {
     -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force | Out-Null
 
   Write-Host ''
-  Write-Host ('등록 완료: ' + $(if ($weekdays) { '평일' } else { '매일' }) + ' ' + $time + ', 보관 ' + $keep + '일' + $(if ($makePpt) { ', PPT 포함' } else { '' })) -ForegroundColor Green
+  Write-Host ('등록 완료: ' + $schedText + ' ' + $time + ', 보관 ' + $keep + '일' + $(if ($makePpt) { ', PPT 포함' } else { '' })) -ForegroundColor Green
   if ($makePpt) { Write-Host '(PPT는 사진이 많아 만드는 데 1~2분 걸릴 수 있습니다)' }
   Write-Host '지금 시험 백업을 1회 실행합니다...'
   if (Invoke-Backup) {

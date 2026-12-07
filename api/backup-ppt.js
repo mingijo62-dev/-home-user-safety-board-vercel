@@ -39,7 +39,11 @@ export const GET = handle(async req => {
   // 주 1회만: 마지막 PPT 백업 후 7일이 안 됐으면 건너뜀 (사진 저장소 사용량 절약). ?force=1 이면 무조건 생성
   const lastRow = (await sql`select value from sb_settings where key = 'lastPptBackup'`)[0]?.value;
   const force = new URL(req.url).searchParams.get('force') === '1';
-  if (!force && lastRow?.at && Date.now() - Date.parse(lastRow.at) < WEEK_MS - 12 * 3600e3) {
+  // 금요일(한국 시간)이면 만들고, 그 외 요일은 마지막 PPT 후 7일이 지났을 때만 만든다 (금요일을 놓친 주 보완)
+  const kstDay = new Date(Date.now() + 9 * 3600e3).getUTCDay(); // 5 = 금요일
+  const sameDay = lastRow?.at && new Date(Date.parse(lastRow.at) + 9 * 3600e3).toISOString().slice(0, 10) === new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const recent = lastRow?.at && Date.now() - Date.parse(lastRow.at) < WEEK_MS - 12 * 3600e3;
+  if (!force && (sameDay || (kstDay !== 5 && recent))) {
     return json({ skipped: true, last: lastRow.at, next: new Date(Date.parse(lastRow.at) + WEEK_MS).toISOString() });
   }
 
