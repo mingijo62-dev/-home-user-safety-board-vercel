@@ -12,8 +12,12 @@ const WEEK_MS = 7 * 864e5;
 
 async function loadPhoto(url) {
   try {
-    const r = await fetch(url); if (!r.ok) return null;
-    const { data, info } = await sharp(Buffer.from(await r.arrayBuffer())).rotate()
+    let buf;
+    if (url.startsWith('db:')) {
+      const row = (await sql`select encode(data, 'base64') as b64 from sb_photos where id = ${url.slice(3)}`)[0];
+      if (!row) return null; buf = Buffer.from(row.b64, 'base64');
+    } else { const r = await fetch(url); if (!r.ok) return null; buf = Buffer.from(await r.arrayBuffer()); }
+    const { data, info } = await sharp(buf).rotate()
       .resize({ width: MAX_PX, height: MAX_PX, fit: 'inside', withoutEnlargement: true })
       .flatten({ background: '#ffffff' }).jpeg({ quality: 72, mozjpeg: true }).toBuffer({ resolveWithObject: true });
     return { data: 'data:image/jpeg;base64,' + data.toString('base64'), w: info.width, h: info.height };
@@ -55,7 +59,7 @@ export const GET = handle(async req => {
   const items = rows.map(r => ({ ...r.data, id: r.id })).sort((a, b) => order(a.part) - order(b.part)
     || String(a.round || '').localeCompare(String(b.round || '')) || String(a.no || '').localeCompare(String(b.no || ''), 'ko', { numeric: true }));
 
-  const urls = [...new Set(items.flatMap(i => [i.beforeId, i.afterId]).filter(u => /^https:\/\//.test(u || '')))];
+  const urls = [...new Set(items.flatMap(i => [i.beforeId, i.afterId]).filter(u => /^(https:\/\/|db:)/.test(u || '')))];
   const photos = await mapLimit(urls, CONCURRENCY, loadPhoto);
   let logo = null;
   try {

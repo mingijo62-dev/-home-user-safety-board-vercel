@@ -493,7 +493,7 @@ let db=null, assets=null, user=null, downloads=null, myId=null, canWrite=true, c
 const today = () => { const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
 const thisRound = () => today().slice(0,7);
 const isOver = it => it.status!=="done" && it.due && it.due < today();
-const blobUrl = id => /^https:\/\//.test(id) ? id.replace(/["\\()]/g, encodeURIComponent) : "";
+const blobUrl = id => /^db:[0-9a-f-]{36}$/i.test(id||"") ? "/api/img?id="+id.slice(3) : /^https:\/\//.test(id||"") ? id.replace(/["\\()]/g, encodeURIComponent) : "";
 function el(tag, attrs={}, ...kids){ const e=document.createElement(tag); for(const [k,v] of Object.entries(attrs)){ if(k==="class") e.className=v; else if(k==="text") e.textContent=v; else if(k.startsWith("on")) e.addEventListener(k.slice(2),v); else if(v!=null && v!==false) e.setAttribute(k, v===true?"":v);} for(const c of kids) if(c!=null) e.append(c); return e; }
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,2600); }
 function note(msg, warn){ const n=$("#statusNote"); if(!msg){n.hidden=true;return;} n.hidden=false; n.textContent=msg; n.classList.toggle("warn",!!warn); }

@@ -39,6 +39,7 @@ export async function init() {
   ready ??= (async () => {
     await sql`create table if not exists sb_items (id text primary key, data jsonb not null, updated_at timestamptz not null default now())`;
     await sql`create table if not exists sb_settings (key text primary key, value jsonb not null)`;
+    await sql`create table if not exists sb_photos (id text primary key, type text not null, data bytea not null, size int, created_at timestamptz not null default now())`;
     await sql`insert into sb_settings (key, value) values ('parts', ${JSON.stringify({ list: DEFAULT_PARTS })}::jsonb) on conflict (key) do nothing`;
     await runMigrations();
   })().catch(e => { ready = null; throw e; });
@@ -65,6 +66,7 @@ export function cleanItem(body) {
   }
   if ('external' in body) out.external = body.external === true;
   if ('status' in out && !STATUSES.includes(out.status)) throw new HttpError(400, '상태 값이 올바르지 않습니다');
-  for (const k of ['beforeId', 'afterId', 'beforeThumb', 'afterThumb']) if (out[k] && !/^https:\/\//.test(out[k])) out[k] = null;
+  // 사진 주소: Blob 공개 URL(https://...) 또는 DB 사진(db:<uuid>)만 허용
+  for (const k of ['beforeId', 'afterId', 'beforeThumb', 'afterThumb']) if (out[k] && !/^(https:\/\/|db:[0-9a-f-]{36}$)/i.test(out[k])) out[k] = null;
   return out;
 }
