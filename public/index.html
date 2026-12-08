@@ -1526,11 +1526,17 @@ async function api(method, path, body, raw){
   return j;
 }
 const subs={items:[], parts:[]};
-let refreshing=null;
-function refresh(){
+let refreshing=null, lastVersion=null, lastFull=0;
+// force=false: 먼저 작은 "버전"만 확인하고, 바뀌었을 때만 전체 목록을 받는다 (DB 사용량 절약)
+function refresh(force=true){
   refreshing ??= (async()=>{
     try{
-      const [a,b]=await Promise.all([api("GET","/api/items"), api("GET","/api/parts")]);
+      if(!force && lastVersion && Date.now()-lastFull < 10*60e3){
+        const {v}=await api("GET","/api/version");
+        if(v===lastVersion){ if(!(state.usage && state.usage.pct>=90)) note(null); return; }
+      }
+      const [a,b,vv]=await Promise.all([api("GET","/api/items"), api("GET","/api/parts"), api("GET","/api/version").catch(()=>({}))]);
+      lastVersion=vv.v||null; lastFull=Date.now();
       subs.parts.forEach(f=>f(b.list||[])); state.lastBackup=b.lastBackup||null; renderBackupStatus(); state.usage=b.usage||null; renderUsage(); subs.items.forEach(f=>f(a.items||[]));
       if(!(state.usage && state.usage.pct>=90)) note(null);
     }catch(e){ note("현황을 불러오지 못했습니다: "+(e.message||e), true); }
@@ -1571,8 +1577,8 @@ render();
 db.doc("settings/parts").onSnapshot(s=>{ state.parts=(s.data().list||[]).map(String); render(); });
 db.collection("items").onSnapshot(snap=>{ state.items=snap.docs.map(d=>({id:d.id, ...d.data()})); state.loaded=true; render(); });
 refresh();
-setInterval(()=>{ if(!document.hidden) refresh(); }, 15000);
-document.addEventListener("visibilitychange",()=>{ if(!document.hidden) refresh(); });
+setInterval(()=>{ if(!document.hidden) refresh(false); }, 30000);
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) refresh(false); });
 })();
 </script>
 
