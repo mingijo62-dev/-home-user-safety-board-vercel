@@ -471,6 +471,21 @@ label.btn{cursor:pointer}
       </ol>
       <div class="bk-row"><a class="btn" href="backup-pc/safety-backup-setup.zip" download>설치 파일 받기 (ZIP)</a><span class="who">지금 바로 넣으려면 <b>지금_백업하기.bat</b> · 중지하려면 <b>자동백업_해제.bat</b></span></div>
     </div>
+    <div class="bk-sec" id="pfSec">
+      <h4>사진 복구 (PPT로)</h4>
+      <p>공용폴더의 <b>…_시정조치_백업.pptx</b>(또는 처음 <b>PPT 가져오기</b>에 썼던 원본 PPT)를 올리면, <b>파트·점검번호·제목</b>으로 짝을 찾아 <b>사진이 안 보이는(잠긴 저장소에 있는) 건에만</b> 사진을 다시 넣습니다. 사진 말고 다른 내용은 바뀌지 않습니다.</p>
+      <div class="bk-row"><label class="btn" for="pfFile">PPT 선택</label><input type="file" id="pfFile" accept=".pptx" hidden><span class="who" id="pfPick"></span></div>
+      <div id="pfPreview" hidden>
+        <div class="bk-big" id="pfSum"></div>
+        <div class="bk-list" id="pfList"></div>
+        <div class="bk-row" style="margin-top:8px">
+          <button class="btn primary" type="button" id="pfGo">사진 복구</button>
+          <span class="confirm" id="pfConfirm" hidden><span id="pfAsk"></span><button class="btn danger" type="button" id="pfYes">복구</button><button class="btn" type="button" id="pfNo">취소</button></span>
+        </div>
+      </div>
+      <div class="rate-bar" id="pfBarWrap" style="height:10px" hidden><i id="pfBar" style="width:0;background:var(--accent)"></i></div>
+      <span class="who" id="pfProg"></span>
+    </div>
     <div class="bk-sec">
       <h4>백업에서 되살리기</h4>
       <p>공용폴더의 백업 ZIP 파일을 올리면, 그 백업에는 있는데 <b>지금은 없는(지워진) 건만</b> 다시 추가합니다. 지금 있는 건은 바뀌지 않습니다.</p>
@@ -1368,6 +1383,68 @@ async function printSheet(){
 }
 window.addEventListener("afterprint",()=>$("#printArea").replaceChildren());
 $("#btnPrint").addEventListener("click",printSheet);
+
+/* ---------- 사진 복구 (PPT로) ---------- */
+// 잠긴 Blob 저장소에 있던 사진을, 백업 PPT(또는 원본 PPT)에서 꺼내 DB에 다시 넣는다.
+const isLocked = v => /^https:\/\//.test(v||"");            // Blob 주소 = 지금 안 보이는 사진
+const nk = s => norm(String(s||"").replace(/^[○●•◦※\-]\s*/gm,"")).toLowerCase();
+let pfJobs=[];
+function pfMatch(sl, used){
+  const pool=state.items.filter(i=>i.part===sl.part && !used.has(i.id));
+  const pick=f=>{ const m=pool.filter(f); return m.length===1? m[0] : null; };
+  return (sl.no && sl.title && pick(i=>nk(i.no)===nk(sl.no) && nk(i.title)===nk(sl.title)))
+      || (sl.no && pick(i=>nk(i.no)===nk(sl.no)))
+      || (sl.title && pick(i=>nk(i.title)===nk(sl.title)))
+      || (sl.issue && pick(i=>nk(i.issue)===nk(sl.issue)))
+      || null;
+}
+$("#pfFile").addEventListener("change",async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  $("#pfPick").textContent=f.name; $("#pfPreview").hidden=true; $("#pfProg").textContent="PPT를 읽는 중… (사진이 많으면 1분 정도 걸릴 수 있습니다)";
+  try{
+    const r=await parsePptx(f);
+    const used=new Set(); pfJobs=[]; let noMatch=0, notNeeded=0, noPhoto=0;
+    for(const sl of r.items){
+      if(!sl.before && !sl.after){ noPhoto++; continue; }
+      const it=pfMatch(sl, used);
+      if(!it){ noMatch++; continue; }
+      used.add(it.id);
+      const sides=["before","after"].filter(k=>sl[k] && isLocked(it[k+"Id"]));
+      if(!sides.length){ notNeeded++; continue; }
+      pfJobs.push({it, sl, sides});
+    }
+    const nPhotos=pfJobs.reduce((a,j)=>a+j.sides.length,0);
+    $("#pfSum").textContent=`슬라이드 ${r.items.length}장 중 사진 복구 대상 ${pfJobs.length}건 (사진 ${nPhotos}장)`+
+      ` · 이미 정상 ${notNeeded}건 · 짝 없음 ${noMatch}건 · PPT에 사진 없음 ${noPhoto}건`;
+    $("#pfList").replaceChildren(...(pfJobs.length? pfJobs.slice(0,300).map(j=>el("div",{text:`${j.it.part} ${j.it.no||""} · ${j.it.title||""}  [${j.sides.map(k=>k==="before"?"개선 전":"개선 후").join(", ")}]`}))
+      : [el("div",{text:"복구할 사진이 없습니다. 이 PPT의 건들은 이미 사진이 정상이거나, 지금 목록과 짝이 맞지 않습니다."})]));
+    if(pfJobs.length>300) $("#pfList").append(el("div",{text:`… 외 ${pfJobs.length-300}건`}));
+    $("#pfGo").hidden=!pfJobs.length; $("#pfConfirm").hidden=true; $("#pfPreview").hidden=false; $("#pfProg").textContent="";
+  }catch(err){ $("#pfProg").textContent="PPT를 읽지 못했습니다: "+(err.message||err)+" (DRM이 걸린 파일이면 해제 후 올려 주세요)"; }
+});
+$("#pfGo").addEventListener("click",()=>{ $("#pfAsk").textContent=`${pfJobs.length}건의 사진을 복구할까요? `; $("#pfConfirm").hidden=false; $("#pfGo").hidden=true; });
+$("#pfNo").addEventListener("click",()=>{ $("#pfConfirm").hidden=true; $("#pfGo").hidden=false; });
+$("#pfYes").addEventListener("click",async()=>{
+  $("#pfConfirm").hidden=true; $("#pfBarWrap").hidden=false;
+  const jobs=pfJobs.slice(); let done=0, ok=0, fail=0, i=0;
+  const step=()=>{ $("#pfBar").style.width=Math.round(done/jobs.length*100)+"%"; $("#pfProg").textContent=`복구 중… ${done}/${jobs.length} (창을 닫지 마세요)`; };
+  step();
+  const worker=async()=>{
+    while(i<jobs.length){
+      const j=jobs[i++];
+      try{
+        const patch={};
+        for(const k of j.sides){ const u=await uploadWithThumb(j.sl[k]); patch[k+"Id"]=u.id; patch[k+"Thumb"]=u.thumb||null; }
+        await quietUpdate("items/"+j.it.id, patch); ok++;
+      }catch(err){ fail++; console.warn("사진 복구 실패", j.it.part, j.it.no, err); }
+      done++; step();
+    }
+  };
+  await Promise.all([worker(),worker(),worker()]);
+  $("#pfProg").textContent=`${ok}건 사진 복구 완료`+(fail? ` · ${fail}건 실패 (같은 PPT를 다시 올리면 실패한 건만 다시 시도합니다)`:"");
+  toast(`${ok}건의 사진을 복구했습니다`); pfJobs=[]; $("#pfPreview").hidden=true;
+  await refresh();
+});
 
 /* ---------- 백업 · 되살리기 ---------- */
 const dlgBackup=$("#dlgBackup"); let bkItems=[];
