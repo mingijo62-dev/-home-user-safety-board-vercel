@@ -182,6 +182,9 @@ dialog::backdrop{background:rgba(10,16,24,.55)}
 /* 백업 */
 #bkStatus{display:inline-flex;align-items:center;gap:5px;margin-left:8px;font-weight:600}
 #bkStatus.ok{color:var(--done)}#bkStatus.warn{color:var(--open)}
+#dbStatus{display:inline-flex;margin-left:8px;font-weight:600}
+#dbStatus.ok{color:var(--done)}#dbStatus.mid{color:var(--doing)}#dbStatus.warn{color:var(--open)}
+#dbBar.mid{background:var(--doing)}#dbBar.warn{background:var(--open)}
 #dlgBackup{width:min(760px,calc(100vw - 24px))}
 .bk-sec{border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:grid;gap:8px}
 .bk-sec h4{margin:0;font-size:14px}
@@ -295,7 +298,7 @@ label.btn{cursor:pointer}
   <div class="wrap">
     <div class="brand">
       <img class="logo" src="hansol-logo.png" alt="Hansol" width="125" height="30"><span class="brand-div" aria-hidden="true"></span>
-      <div><h1>자체안전점검 시정조치 현황판</h1><p id="subtitle">파트별 시정요구사항 등록 · 조치 · 완료 모니터링<span id="bkStatus"></span></p></div>
+      <div><h1>자체안전점검 시정조치 현황판</h1><p id="subtitle">파트별 시정요구사항 등록 · 조치 · 완료 모니터링<span id="bkStatus"></span><span id="dbStatus"></span></p></div>
     </div>
     <div class="actions">
       <button class="btn" id="btnPpt" type="button" hidden title="지금 목록에 보이는 건(점검월·파트·상태·외부작업·검색 조건 그대로)을 점검 양식 PPT로 받습니다">PPT 다운로드</button>
@@ -450,6 +453,12 @@ label.btn{cursor:pointer}
     <div class="bk-sec">
       <h4>자동 백업 상태</h4>
       <div class="bk-big" id="bkInfo">기록 없음</div>
+    </div>
+    <div class="bk-sec">
+      <h4>저장공간 (DB) 사용량</h4>
+      <div class="bk-big" id="dbInfo">불러오는 중…</div>
+      <div class="rate-bar" style="height:10px"><i id="dbBar" style="width:0"></i></div>
+      <p id="dbNote">무료 DB 한도 0.5GB 기준입니다. 사진은 한 장에 약 0.1~0.4MB를 씁니다.</p>
       <p>회사 PC가 정해진 요일·시간에 이 사이트에서 백업을 받아 공용폴더에 날짜별로 저장합니다. (매주 금요일 · 데이터와 엑셀 정리본 ZIP + 사진이 들어간 PPT)</p>
     </div>
     <div class="bk-sec">
@@ -1363,6 +1372,18 @@ $("#btnPrint").addEventListener("click",printSheet);
 /* ---------- 백업 · 되살리기 ---------- */
 const dlgBackup=$("#dlgBackup"); let bkItems=[];
 const fmtKst=iso=>{ const d=new Date(iso); if(isNaN(d)) return ""; return d.toLocaleString("ko-KR",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}); };
+const fmtMB=b=>b>=1024*1024*1024? (b/1024/1024/1024).toFixed(2)+"GB" : Math.round(b/1024/1024)+"MB";
+function renderUsage(){
+  const u=state.usage, s=$("#dbStatus"); if(!u){ s.textContent=""; return; }
+  const lv= u.pct>=90? "warn" : u.pct>=70? "mid" : "ok";
+  s.textContent=`· 저장공간 ${u.pct}%`; s.className=lv;
+  s.title=`DB ${fmtMB(u.dbBytes)} / ${fmtMB(u.limitBytes)} 사용 · 사진 약 ${u.photosLeft.toLocaleString()}장 더 저장 가능`;
+  $("#dbInfo").textContent=`${fmtMB(u.dbBytes)} / ${fmtMB(u.limitBytes)} 사용 (${u.pct}%) · DB에 저장된 사진 ${u.photos.toLocaleString()}장 (${fmtMB(u.photoBytes)}) · 앞으로 사진 약 ${u.photosLeft.toLocaleString()}장 더 저장 가능`;
+  const bar=$("#dbBar"); bar.style.width=Math.min(100,u.pct)+"%"; bar.className= lv==="ok"? "" : lv;
+  $("#dbNote").textContent= lv==="warn"? "⚠ 저장공간이 90%를 넘었습니다. 곧 사진을 더 올릴 수 없게 됩니다. 관리자에게 알려 주세요." :
+    lv==="mid"? "저장공간이 70%를 넘었습니다. 여유가 줄고 있으니 미리 대책을 정해 두세요." : "무료 DB 한도 0.5GB 기준입니다. 사진은 한 장에 약 0.1~0.4MB를 씁니다.";
+  if(lv==="warn"){ note(`저장공간이 ${u.pct}% 찼습니다. 곧 사진을 더 올릴 수 없게 됩니다. (백업 버튼에서 자세히 보기)`, true); }
+}
 function renderBackupStatus(){
   const s=$("#bkStatus"), lb=state.lastBackup;
   if(!lb||!lb.at){ s.textContent="· 자동 백업 기록 없음"; s.className="warn"; $("#bkInfo").textContent="아직 자동 백업 기록이 없습니다"; return; }
@@ -1433,8 +1454,8 @@ function refresh(){
   refreshing ??= (async()=>{
     try{
       const [a,b]=await Promise.all([api("GET","/api/items"), api("GET","/api/parts")]);
-      subs.parts.forEach(f=>f(b.list||[])); state.lastBackup=b.lastBackup||null; renderBackupStatus(); subs.items.forEach(f=>f(a.items||[]));
-      note(null);
+      subs.parts.forEach(f=>f(b.list||[])); state.lastBackup=b.lastBackup||null; renderBackupStatus(); state.usage=b.usage||null; renderUsage(); subs.items.forEach(f=>f(a.items||[]));
+      if(!(state.usage && state.usage.pct>=90)) note(null);
     }catch(e){ note("현황을 불러오지 못했습니다: "+(e.message||e), true); }
     finally{ refreshing=null; }
   })();
